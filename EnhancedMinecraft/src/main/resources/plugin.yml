@@ -1,0 +1,9 @@
+name: EnhancedMinecraft
+description: $description
+version: '${version}'
+
+main: com.artem.enhancedminecraft.EnhancedMinecraft
+api-version: '26.3'
+load: POSTWORLD
+
+authors: [ MrDragon ]
