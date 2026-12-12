@@ -1,4 +1,7 @@
 package com.artem.enhancedminecraft;
 
-public class Profession {
+public enum Profession {
+    MINER,
+    FARMER,
+    WARRIOR
 }
