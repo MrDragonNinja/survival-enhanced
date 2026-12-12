@@ -1,4 +1,4 @@
-package com.artem.enhancedminecraft;
+package com.mrdragon.enhancedminecraft;
 
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.Logger;

@@ -1,4 +1,4 @@
-package com.artem.enhancedminecraft;
+package com.mrdragon.enhancedminecraft;
 
 
 public class PlayerProfile {

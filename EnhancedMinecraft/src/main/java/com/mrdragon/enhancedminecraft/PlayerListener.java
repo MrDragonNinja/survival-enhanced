@@ -1,4 +1,4 @@
-package com.artem.enhancedminecraft;
+package com.mrdragon.enhancedminecraft;
 
 import org.bukkit.entity.Player;
 import org.bukkit.event.Listener;
