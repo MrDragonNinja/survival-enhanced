@@ -6,26 +6,48 @@ import org.bukkit.event.EventHandler;
 import org.bukkit.event.block.BlockBreakEvent;
 import org.bukkit.event.player.PlayerJoinEvent;
 import org.bukkit.Material;
+import java.util.HashMap;
+import java.util.UUID;
 
 public class PlayerListener implements Listener {
+    HashMap<UUID, PlayerProfile> profiles;
+    public PlayerListener(HashMap<UUID, PlayerProfile> playerProfiles) {
+        profiles = playerProfiles;
+    }
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
+        UUID playerID = player.getUniqueId();
+        if (!profiles.containsKey(playerID)) {
+            profiles.put(playerID, new PlayerProfile(Profession.MINER, 1));
+        }
 
-        player.sendMessage("Hello, " + player.getName() + "!");
     }
 
     @EventHandler
     public void onBreakBlock(BlockBreakEvent event) {
         Player player = event.getPlayer();
+        UUID playerID = player.getUniqueId();
+        PlayerProfile profile = profiles.get(playerID);
         Material blockType = event.getBlock().getType();
 
-        switch (blockType) {
-            case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> player.sendMessage("You earned 20 XP!");
-            case IRON_ORE, DEEPSLATE_IRON_ORE -> player.sendMessage("You earned 10 XP!");
-            case COAL_ORE, DEEPSLATE_COAL_ORE -> player.sendMessage("You earned 5 XP!");
-            default -> {}
+        int earnedXP = switch (blockType) {
+            case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> 20;
+            case IRON_ORE, DEEPSLATE_IRON_ORE -> 10;
+            case COAL_ORE, DEEPSLATE_COAL_ORE -> 5;
+            default -> 0;
+        };
+
+
+        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER) {
+            int pastLevel = profile.level;
+            player.sendMessage("Earned +" + earnedXP + " XP!");
+            profile.addXP(earnedXP);
+            if (profile.level > pastLevel) {
+                player.sendMessage("Level up! You are now Miner level " + profile.level);
+            }
         }
+
     }
 }
