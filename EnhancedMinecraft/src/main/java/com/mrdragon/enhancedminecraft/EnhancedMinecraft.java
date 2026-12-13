@@ -33,10 +33,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
             sender.sendMessage("Only players can use this command!");
             return true;
         }
-
+        UUID playerID = player.getUniqueId();
+        PlayerProfile profile = profiles.get(playerID);
         if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
-            UUID playerID = player.getUniqueId();
-            PlayerProfile profile = profiles.get(playerID);
             if (profile == null) {
                 player.sendMessage("You do not have a profile yet!");
                 return true;
@@ -45,8 +44,22 @@ public final class EnhancedMinecraft extends JavaPlugin {
                     + profile.profession + "\nLevel: " + profile.level + "\nXP: "
                     + profile.xp + "/" + profile.calculateRequiredXP()
                     + "\n--------------------");
-        }
-        else {
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
+            if (profile == null) {
+                try {
+                    Profession selectedProfile = Profession.valueOf(args[1].toUpperCase());
+                    profiles.put(playerID, new PlayerProfile(selectedProfile, 1));
+                } catch (IllegalArgumentException e) {
+                    player.sendMessage("Profession does not exist!");
+                    return true;
+                }
+                player.sendMessage("You have selected " + args[1].toLowerCase() + "!");
+            }
+            else {
+                player.sendMessage("You cannot change your profile!");
+            }
+
+        } else {
             sender.sendMessage("Unknown command!");
         }
         return true;

@@ -20,7 +20,8 @@ public class PlayerListener implements Listener {
         Player player = event.getPlayer();
         UUID playerID = player.getUniqueId();
         if (!profiles.containsKey(playerID)) {
-            profiles.put(playerID, new PlayerProfile(Profession.MINER, 1));
+            player.sendMessage("You do not have a profile yet!\n" +
+                    "Select profile with '/class select [miner/farmer/warrior]'");
         }
 
     }
