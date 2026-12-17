@@ -22,7 +22,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     HashMap<UUID, PlayerProfile> profiles = new HashMap<>();
 
     private final MiniMessage mm = MiniMessage.miniMessage();
-
+    private final MinerSkillTree minerSkillTree = new MinerSkillTree(profiles);
     boolean dataLoadedSuccessfully = false;
 
     @Override
@@ -34,6 +34,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return;
         }
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles), this);
+        getServer().getPluginManager().registerEvents(minerSkillTree, this);
         getLogger().info("\n\n---------------\nPlugin has started!\n---------------\n");
     }
 
@@ -139,6 +140,14 @@ public final class EnhancedMinecraft extends JavaPlugin {
                             + "\n<gray>Level: <green>" + profile.level
                             + "\n<gray>XP: <yellow>" + profile.xp + "/" + profile.calculateRequiredXP()
             ));
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("skills")) {
+            if (profile == null) {
+                return true;
+            }
+            if (profile.profession == Profession.MINER) {
+                minerSkillTree.open(player, profile);
+            }
+
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
             if (profile == null) {
                 try {
@@ -165,7 +174,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
                                       String alias, String[] args) {
         ArrayList<String> suggestions = new ArrayList<>();
         if (args.length == 1) {
-            return List.of("select", "stats");
+            return List.of("select", "stats", "skills");
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
             return List.of("miner", "farmer", "warrior");
         }
