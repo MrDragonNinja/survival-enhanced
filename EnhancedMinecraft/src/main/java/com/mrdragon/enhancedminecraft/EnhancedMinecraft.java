@@ -12,9 +12,16 @@ import java.util.UUID;
 import java.io.IOException;
 import org.bukkit.configuration.ConfigurationSection;
 import org.bukkit.configuration.InvalidConfigurationException;
+import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.minimessage.MiniMessage;
+import java.util.List;
+import java.util.ArrayList;
 
 public final class EnhancedMinecraft extends JavaPlugin {
     HashMap<UUID, PlayerProfile> profiles = new HashMap<>();
+
+    private final MiniMessage mm = MiniMessage.miniMessage();
 
     boolean dataLoadedSuccessfully = false;
 
@@ -116,39 +123,54 @@ public final class EnhancedMinecraft extends JavaPlugin {
     public boolean onCommand(CommandSender sender, Command command,
                              String label, String[] args) {
         if (!(sender instanceof Player player)) {
-            sender.sendMessage("Only players can use this command!");
+            sender.sendMessage(mm.deserialize("<red>Only players can use this command!"));
             return true;
         }
         UUID playerID = player.getUniqueId();
         PlayerProfile profile = profiles.get(playerID);
         if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
             if (profile == null) {
-                player.sendMessage("You do not have a profile yet!");
+                player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
                 return true;
             }
-            player.sendMessage("-----Profession Statistics-----\n" + "Profession: "
-                    + profile.profession + "\nLevel: " + profile.level + "\nXP: "
-                    + profile.xp + "/" + profile.calculateRequiredXP()
-                    + "\n--------------------");
+            player.sendMessage(mm.deserialize(
+                    "<gold>-----Profession Statistics-----\n"
+                            + "<gray>Profession: <aqua>" + profile.profession
+                            + "\n<gray>Level: <green>" + profile.level
+                            + "\n<gray>XP: <yellow>" + profile.xp + "/" + profile.calculateRequiredXP()
+            ));
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
             if (profile == null) {
                 try {
                     Profession selectedProfile = Profession.valueOf(args[1].toUpperCase());
                     profiles.put(playerID, new PlayerProfile(selectedProfile, 1));
                 } catch (IllegalArgumentException e) {
-                    player.sendMessage("Profession does not exist!");
+                    player.sendMessage(mm.deserialize("<red>Profession does not exist!"));
                     return true;
                 }
-                player.sendMessage("You have selected " + args[1].toLowerCase() + "!");
+                player.sendMessage(mm.deserialize("You have selected " + args[1].toLowerCase() + "!"));
             }
             else {
-                player.sendMessage("You cannot change your profile!");
+                player.sendMessage(mm.deserialize("<red>You cannot change your profile!"));
             }
 
         } else {
-            sender.sendMessage("Unknown command!");
+            sender.sendMessage(mm.deserialize("<red>Unknown argument!"));
         }
         return true;
+    }
+
+    @Override
+    public List<String> onTabComplete(CommandSender sender, Command command,
+                                      String alias, String[] args) {
+        ArrayList<String> suggestions = new ArrayList<>();
+        if (args.length == 1) {
+            return List.of("select", "stats");
+        } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
+            return List.of("miner", "farmer", "warrior");
+        }
+        return List.of();
+
     }
 
     @Override
