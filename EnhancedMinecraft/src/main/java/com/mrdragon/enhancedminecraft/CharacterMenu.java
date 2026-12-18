@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public final class CharacterMenu implements Listener {
-    private static final int HEAD = 13, RETIRE = 29, STATS = 31, SKILLS = 33, BACK = 49;
+    private static final int HEAD = 13, RETIRE = 29, STATS = 31, SKILLS = 33, TRAITS = 40, BACK = 49;
     private static final long WAIT = TimeUnit.SECONDS.toNanos(5), EXPIRE = TimeUnit.SECONDS.toNanos(20);
     private final EnhancedMinecraft plugin;
     private final StatManager stats;
@@ -72,6 +72,7 @@ public final class CharacterMenu implements Listener {
         lore.add(text("<gray>Level: <green>" + profile.level));
         lore.add(text("<gray>XP: <yellow>" + profile.xp + "/" + profile.calculateRequiredXP()));
         lore.add(text("<gray>Skill tokens: <white>" + profile.skillToken));
+        lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
         lore.add(Component.empty());
         lore.add(text("<gray>Mining speed bonus: <green>" + percent(player, Stat.MINING_SPEED)));
         lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
@@ -86,10 +87,14 @@ public final class CharacterMenu implements Listener {
         if (holder.details) {
             inv.setItem(29, item(Material.IRON_PICKAXE, "<gold>Mining Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MINING_SPEED)));
             inv.setItem(33, item(Material.EMERALD, "<gold>Mining Fortune", "<gray>Extra ore chance: <white>" + percent(player, Stat.MINING_FORTUNE)));
+            inv.setItem(38, item(Material.FEATHER, "<gold>Movement Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MOVEMENT_SPEED)));
+            inv.setItem(40, item(Material.IRON_SWORD, "<gold>Attack Damage", "<gray>Plugin bonus: <white>" + percent(player, Stat.ATTACK_DAMAGE)));
+            inv.setItem(42, item(Material.GOLDEN_APPLE, "<gold>Maximum Health", "<gray>Bonus hearts: <white>" + stats.getBonus(player, Stat.MAX_HEALTH) / 2));
             inv.setItem(BACK, item(Material.ARROW, "<yellow>Back"));
         } else {
             inv.setItem(STATS, item(Material.BOOK, "<gold>Statistics", "<gray>View your character stats.", "<green>Click to open!"));
             inv.setItem(SKILLS, item(Material.OAK_SAPLING, "<gold>Skill Tree", "<gray>Available tokens: <white>" + holder.profile.skillToken, "<green>Click to open!"));
+            inv.setItem(TRAITS, item(Material.NAME_TAG, "<gold>Character Traits", "<gray>" + (holder.profile.traitsConfirmed ? "View permanent traits" : "Choose your permanent traits"), "<green>Click to open!"));
             updateRetire(holder);
         }
     }
@@ -102,7 +107,7 @@ public final class CharacterMenu implements Listener {
         if (holder.confirmationStart != -1 && elapsed(holder) >= EXPIRE) holder.confirmationStart = -1;
         ItemStack button;
         if (holder.confirmationStart == -1) {
-            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, levels, XP, tokens and skills.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
+            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, levels, XP, tokens, skills and traits.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
         } else if (elapsed(holder) < WAIT) {
             long seconds = (WAIT - elapsed(holder) + 999_999_999L) / 1_000_000_000L;
             button = item(Material.BARRIER, "<red>Retire Character", "<red>This cannot be undone!", "<yellow>Confirm in " + Math.max(1, seconds) + " seconds...");
@@ -115,7 +120,7 @@ public final class CharacterMenu implements Listener {
     public void tick(Player player) {
         if (player.getOpenInventory().getTopInventory().getHolder() instanceof CharacterMenuHolder holder
                 && holder.owner.equals(player.getUniqueId()) && plugin.profiles.get(holder.owner) == holder.profile) {
-            // Refresh only changing information; don't recreate player skulls every tick.
+
             if (!holder.details && holder.confirmationStart != -1) updateRetire(holder);
         }
     }
@@ -136,6 +141,8 @@ public final class CharacterMenu implements Listener {
         } else if (slot == SKILLS) {
             if (holder.profile.profession == Profession.MINER) navigate(player, holder, () -> miner.open(player, holder.profile));
             else player.sendMessage(text("<gray>Your skill tree is not implemented yet."));
+        } else if (slot == TRAITS) {
+            navigate(player, holder, () -> plugin.openTraits(player));
         } else if (slot == RETIRE) {
             if (holder.confirmationStart == -1 || elapsed(holder) >= EXPIRE) {
                 holder.confirmationStart = System.nanoTime();

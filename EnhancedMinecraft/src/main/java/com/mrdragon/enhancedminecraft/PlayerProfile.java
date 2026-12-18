@@ -8,6 +8,8 @@ public class PlayerProfile {
     int level;
     int xp;
     int skillToken;
+    boolean traitsConfirmed;
+    final java.util.Set<String> traits = new java.util.LinkedHashSet<>();
     HashMap<String, Integer> skills = new HashMap<>();
 
 

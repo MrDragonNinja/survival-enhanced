@@ -24,6 +24,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private StatManager statManager;
     private MinerSkillTree minerSkillTree;
     private CharacterMenu characterMenu;
+    private TraitMenu traitMenu;
     boolean dataLoadedSuccessfully = false;
 
     @Override
@@ -37,11 +38,13 @@ public final class EnhancedMinecraft extends JavaPlugin {
         statManager = new StatManager(this, profiles);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
+        traitMenu = new TraitMenu(this);
+        getServer().getPluginManager().registerEvents(traitMenu, this);
         minerSkillTree.setBackAction(this, characterMenu::open);
         getServer().getPluginManager().registerEvents(characterMenu, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
-        // Reapply transient attributes after respawns and expire temporary bonuses.
+
         getServer().getScheduler().runTaskTimer(this, () -> {
             statManager.pruneExpiredModifiers();
             getServer().getOnlinePlayers().forEach(player -> {
@@ -75,6 +78,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
             playerData.set(path + "level", profile.level);
             playerData.set(path + "xp", profile.xp);
             playerData.set(path + "skillToken", profile.skillToken);
+            playerData.set(path + "traitsConfirmed", profile.traitsConfirmed);
+            playerData.set(path + "traits", new java.util.ArrayList<>(profile.traits));
             ConfigurationSection skillSection = playerData.createSection(path + "skills");
             for (Map.Entry<String, Integer> entry : profile.skills.entrySet()) {
                 skillSection.set(entry.getKey(), entry.getValue());
@@ -99,6 +104,35 @@ public final class EnhancedMinecraft extends JavaPlugin {
             getLogger().warning("Unable to save file: " + e.getMessage());
             return false;
         }
+    }
+
+    void openCharacterMenu(Player player) { characterMenu.open(player); }
+
+    void openTraits(Player player) {
+        PlayerProfile profile = profiles.get(player.getUniqueId());
+        if (profile == null) {
+            player.sendMessage(mm.deserialize("<yellow>Choose a profession with /class select first."));
+            return;
+        }
+        traitMenu.open(player, profile.profession, profile);
+    }
+
+    boolean confirmTraits(Player player, Profession profession, PlayerProfile expected, java.util.Set<String> selected) {
+        UUID id = player.getUniqueId();
+        if (!dataLoadedSuccessfully || profiles.get(id) != expected || !Traits.valid(selected)
+                || (expected != null && (expected.traitsConfirmed || expected.profession != profession))) return false;
+        PlayerProfile profile = expected == null ? new PlayerProfile(profession, 1) : expected;
+        profile.traits.addAll(selected);
+        profile.traitsConfirmed = true;
+        profiles.put(id, profile);
+        if (!writePlayerData()) {
+            profile.traits.clear();
+            profile.traitsConfirmed = false;
+            if (expected == null) profiles.remove(id);
+            return false;
+        }
+        statManager.refresh(player);
+        return true;
     }
 
     boolean retireCharacter(Player player, PlayerProfile expected) {
@@ -165,7 +199,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             String tokenPath = playerID + ".skillToken";
             String skillsPath = playerID + ".skills";
             if (!players.contains(tokenPath) && !players.contains(skillsPath)) {
-                // Legacy saves predate skill storage; grant the tokens earned from prior levels.
+
                 savedProfile.skillToken = level - 1;
             } else {
                 ConfigurationSection skillSection = players.getConfigurationSection(skillsPath);
@@ -181,6 +215,25 @@ public final class EnhancedMinecraft extends JavaPlugin {
                         return;
                     }
                     savedProfile.skills.put(skillID, skillSection.getInt(skillID));
+                }
+            }
+            String confirmedPath = playerID + ".traitsConfirmed";
+            String traitsPath = playerID + ".traits";
+            if (players.contains(confirmedPath) || players.contains(traitsPath)) {
+                if (!players.isBoolean(confirmedPath) || !players.isList(traitsPath)) {
+                    getLogger().warning("Invalid trait data: " + playerID);
+                    return;
+                }
+                savedProfile.traitsConfirmed = players.getBoolean(confirmedPath);
+                for (Object value : players.getList(traitsPath)) {
+                    if (!(value instanceof String id) || Traits.find(id) == null || !savedProfile.traits.add(id)) {
+                        getLogger().warning("Invalid trait ID: " + playerID);
+                        return;
+                    }
+                }
+                if ((!savedProfile.traitsConfirmed && !savedProfile.traits.isEmpty()) || !Traits.validSavedSelection(savedProfile.traits)) {
+                    getLogger().warning("Invalid trait selection: " + playerID);
+                    return;
                 }
             }
             loadedProfiles.put(uuid, savedProfile);
@@ -202,6 +255,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         PlayerProfile profile = profiles.get(playerID);
         if (args.length == 0) {
             characterMenu.open(player);
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("traits")) {
+            openTraits(player);
         } else if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
             if (profile == null) {
                 player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
@@ -231,12 +286,12 @@ public final class EnhancedMinecraft extends JavaPlugin {
             if (profile == null) {
                 try {
                     Profession selectedProfile = Profession.valueOf(args[1].toUpperCase(Locale.ROOT));
-                    profiles.put(playerID, new PlayerProfile(selectedProfile, 1));
+                    traitMenu.open(player, selectedProfile, null);
                 } catch (IllegalArgumentException e) {
                     player.sendMessage(mm.deserialize("<red>Profession does not exist!"));
                     return true;
                 }
-                player.sendMessage(mm.deserialize("You have selected " + args[1].toLowerCase(Locale.ROOT) + "!"));
+
             }
             else {
                 player.sendMessage(mm.deserialize("<red>You cannot change your profile!"));
@@ -252,7 +307,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     public List<String> onTabComplete(CommandSender sender, Command command,
                                       String alias, String[] args) {
         if (args.length == 1) {
-            return List.of("select", "stats", "skills");
+            return List.of("select", "stats", "skills", "traits");
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
             return List.of("miner", "farmer", "warrior");
         }

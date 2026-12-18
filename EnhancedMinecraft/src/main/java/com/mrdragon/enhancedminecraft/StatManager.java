@@ -15,7 +15,7 @@ import java.util.UUID;
 
 public final class StatManager {
     private final Map<UUID, PlayerProfile> profiles;
-    private final NamespacedKey miningSpeedKey;
+    private final Map<Stat, NamespacedKey> keys = new java.util.EnumMap<>(Stat.class);
 
 
     private final Map<UUID, Map<ModifierKey, TemporaryModifier>> temporary = new HashMap<>();
@@ -24,11 +24,18 @@ public final class StatManager {
 
     public StatManager(JavaPlugin plugin, Map<UUID, PlayerProfile> profiles) {
         this.profiles = profiles;
-        miningSpeedKey = new NamespacedKey(plugin, "mining_speed_bonus");
+        for (Stat stat : Stat.values()) keys.put(stat, new NamespacedKey(plugin, stat.name().toLowerCase(java.util.Locale.ROOT) + "_bonus"));
     }
 
     public double getBonus(Player player, Stat stat) {
-        double total = getSkillBonus(profiles.get(player.getUniqueId()), stat);
+        PlayerProfile profile = profiles.get(player.getUniqueId());
+        double total = getSkillBonus(profile, stat);
+        if (profile != null && profile.traitsConfirmed) {
+            for (String id : profile.traits) {
+                Trait trait = Traits.find(id);
+                if (trait != null && trait.stat() == stat) total += trait.bonus();
+            }
+        }
         Map<ModifierKey, TemporaryModifier> modifiers = temporary.get(player.getUniqueId());
         if (modifiers != null) {
             long now = System.currentTimeMillis();
@@ -39,8 +46,9 @@ public final class StatManager {
             }
         }
         return switch (stat) {
-            case MINING_SPEED -> Math.max(-0.95, total);
+            case MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE -> Math.max(-0.95, total);
             case MINING_FORTUNE -> Math.max(0.0, Math.min(1.0, total));
+            case MAX_HEALTH -> Math.max(-18, total);
         };
     }
 
@@ -90,16 +98,28 @@ public final class StatManager {
     }
 
     public void refresh(Player player) {
-        AttributeInstance attribute = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
+        apply(player, Stat.MINING_SPEED, Attribute.BLOCK_BREAK_SPEED);
+        apply(player, Stat.MOVEMENT_SPEED, Attribute.MOVEMENT_SPEED);
+        apply(player, Stat.ATTACK_DAMAGE, Attribute.ATTACK_DAMAGE);
+        apply(player, Stat.MAX_HEALTH, Attribute.MAX_HEALTH);
+        clampHealth(player);
+    }
+
+    private void apply(Player player, Stat stat, Attribute type) {
+        AttributeInstance attribute = player.getAttribute(type);
         if (attribute == null) return;
-        double bonus = getBonus(player, Stat.MINING_SPEED);
-        AttributeModifier existing = attribute.getModifier(miningSpeedKey);
+        double bonus = getBonus(player, stat);
+        NamespacedKey key = keys.get(stat);
+        AttributeModifier existing = attribute.getModifier(key);
         if (existing != null && Double.compare(existing.getAmount(), bonus) == 0) return;
         if (existing != null) attribute.removeModifier(existing);
-        if (bonus != 0) {
-            attribute.addTransientModifier(new AttributeModifier(
-                    miningSpeedKey, bonus, AttributeModifier.Operation.MULTIPLY_SCALAR_1));
-        }
+        if (bonus != 0) attribute.addTransientModifier(new AttributeModifier(key, bonus,
+                stat == Stat.MAX_HEALTH ? AttributeModifier.Operation.ADD_NUMBER : AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+    }
+
+    private void clampHealth(Player player) {
+        AttributeInstance health = player.getAttribute(Attribute.MAX_HEALTH);
+        if (health != null && player.getHealth() > health.getValue()) player.setHealth(health.getValue());
     }
 
     public void clearCharacterModifiers(Player player) {
@@ -108,9 +128,17 @@ public final class StatManager {
     }
 
     public void clearAppliedModifiers(Player player) {
-        AttributeInstance attribute = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
+        clear(player, Stat.MINING_SPEED, Attribute.BLOCK_BREAK_SPEED);
+        clear(player, Stat.MOVEMENT_SPEED, Attribute.MOVEMENT_SPEED);
+        clear(player, Stat.ATTACK_DAMAGE, Attribute.ATTACK_DAMAGE);
+        clear(player, Stat.MAX_HEALTH, Attribute.MAX_HEALTH);
+        clampHealth(player);
+    }
+
+    private void clear(Player player, Stat stat, Attribute type) {
+        AttributeInstance attribute = player.getAttribute(type);
         if (attribute == null) return;
-        AttributeModifier existing = attribute.getModifier(miningSpeedKey);
+        AttributeModifier existing = attribute.getModifier(keys.get(stat));
         if (existing != null) attribute.removeModifier(existing);
     }
 }

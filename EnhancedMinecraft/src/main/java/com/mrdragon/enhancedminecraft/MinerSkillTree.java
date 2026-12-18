@@ -29,7 +29,6 @@ public class MinerSkillTree implements Listener {
         this.backAction = backAction;
     }
 
-    // A temporary layout. Slot 40 is a test node, not a specialization choice.
     private static final Map<Integer, Skill> SLOTS = Map.of(
             49, MinerSkills.MINING_SPEED,
             40, MinerSkills.MINING_FORTUNE

@@ -122,8 +122,8 @@ public class PlayerListener implements Listener {
 
         double chance = statManager.getBonus(player, Stat.MINING_FORTUNE);
         if (ThreadLocalRandom.current().nextDouble() >= chance) return;
-        // Double the already calculated vanilla drop (including vanilla Fortune).
-        // Never create extra Silk Touch ore blocks or drops for a failed break.
+
+
         for (Item item : event.getItems()) {
             ItemStack stack = item.getItemStack();
             if (stack.getType() == expectedDrop) {
