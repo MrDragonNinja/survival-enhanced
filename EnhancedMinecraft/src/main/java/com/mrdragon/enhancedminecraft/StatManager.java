@@ -102,6 +102,11 @@ public final class StatManager {
         }
     }
 
+    public void clearCharacterModifiers(Player player) {
+        temporary.remove(player.getUniqueId());
+        clearAppliedModifiers(player);
+    }
+
     public void clearAppliedModifiers(Player player) {
         AttributeInstance attribute = player.getAttribute(Attribute.BLOCK_BREAK_SPEED);
         if (attribute == null) return;

@@ -87,8 +87,7 @@ public class PlayerListener implements Listener {
         PlayerProfile profile = profiles.get(player.getUniqueId());
         Material blockType = event.getBlock().getType();
 
-        // Record eligible natural breaks until the actual drop event. If there are no
-        // drops, the marker is removed next tick rather than lingering indefinitely.
+
         if (ORE_DROPS.containsKey(blockType) && event.isDropItems()
                 && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE)
                 && statManager.getBonus(player, Stat.MINING_FORTUNE) > 0) {

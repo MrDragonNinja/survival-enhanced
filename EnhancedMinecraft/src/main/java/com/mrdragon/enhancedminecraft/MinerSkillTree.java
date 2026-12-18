@@ -21,6 +21,13 @@ public class MinerSkillTree implements Listener {
     private final MiniMessage mm = MiniMessage.miniMessage();
     private final HashMap<UUID, PlayerProfile> profiles;
     private final StatManager statManager;
+    private EnhancedMinecraft plugin;
+    private java.util.function.Consumer<Player> backAction;
+
+    public void setBackAction(EnhancedMinecraft plugin, java.util.function.Consumer<Player> backAction) {
+        this.plugin = plugin;
+        this.backAction = backAction;
+    }
 
     // A temporary layout. Slot 40 is a test node, not a specialization choice.
     private static final Map<Integer, Skill> SLOTS = Map.of(
@@ -37,6 +44,11 @@ public class MinerSkillTree implements Listener {
         SkillTreeHolder holder = new SkillTreeHolder(mm.deserialize("Miner Skill Tree"), Profession.MINER);
         Inventory inventory = holder.getInventory();
         refreshItems(inventory, profile);
+        ItemStack back = new ItemStack(org.bukkit.Material.ARROW);
+        ItemMeta backMeta = back.getItemMeta();
+        backMeta.displayName(mm.deserialize("<!italic><yellow>Back to Character Overview"));
+        back.setItemMeta(backMeta);
+        inventory.setItem(45, back);
         player.openInventory(inventory);
     }
 
@@ -81,6 +93,12 @@ public class MinerSkillTree implements Listener {
                 || !(event.getWhoClicked() instanceof Player player)
                 || event.getClick() != ClickType.LEFT) return;
 
+        if (event.getRawSlot() == 45 && backAction != null) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && player.getOpenInventory().getTopInventory() == inventory) backAction.accept(player);
+            });
+            return;
+        }
         Skill skill = SLOTS.get(event.getRawSlot());
         PlayerProfile profile = profiles.get(player.getUniqueId());
         if (skill == null || profile == null || profile.profession != Profession.MINER) return;

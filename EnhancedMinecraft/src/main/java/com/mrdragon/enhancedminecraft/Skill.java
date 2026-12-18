@@ -13,7 +13,6 @@ public class Skill {
     final double bonusPerLevel;
     final Skill prerequisite;
 
-    // Retain this constructor for future skills that do not directly modify a stat.
     public Skill(String id, String name, String description, int maxLevel, int cost, Material icon) {
         this(id, name, description, maxLevel, cost, icon, null, 0, null);
     }

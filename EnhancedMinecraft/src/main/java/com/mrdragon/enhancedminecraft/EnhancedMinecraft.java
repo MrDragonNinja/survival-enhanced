@@ -23,6 +23,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private final MiniMessage mm = MiniMessage.miniMessage();
     private StatManager statManager;
     private MinerSkillTree minerSkillTree;
+    private CharacterMenu characterMenu;
     boolean dataLoadedSuccessfully = false;
 
     @Override
@@ -35,12 +36,18 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
         statManager = new StatManager(this, profiles);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
+        characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
+        minerSkillTree.setBackAction(this, characterMenu::open);
+        getServer().getPluginManager().registerEvents(characterMenu, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
         // Reapply transient attributes after respawns and expire temporary bonuses.
         getServer().getScheduler().runTaskTimer(this, () -> {
             statManager.pruneExpiredModifiers();
-            getServer().getOnlinePlayers().forEach(statManager::refresh);
+            getServer().getOnlinePlayers().forEach(player -> {
+                statManager.refresh(player);
+                characterMenu.tick(player);
+            });
         }, 1L, 20L);
         getLogger().info("\n\n---------------\nPlugin has started!\n---------------\n");
     }
@@ -49,9 +56,13 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
 
     public void savePlayerData() {
+        writePlayerData();
+    }
+
+    private boolean writePlayerData() {
         if (!dataLoadedSuccessfully) {
             getLogger().warning("Cannot save player data because loading failed!");
-            return;
+            return false;
         }
 
         YamlConfiguration playerData = new YamlConfiguration();
@@ -71,11 +82,35 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
 
         try {
-            playerData.save(playerFile);
+            java.nio.file.Path target = playerFile.toPath();
+            java.nio.file.Files.createDirectories(target.getParent());
+            java.nio.file.Path temp = java.nio.file.Files.createTempFile(target.getParent(), "players-", ".tmp");
+            try {
+                playerData.save(temp.toFile());
+                java.nio.file.Files.move(temp, target, java.nio.file.StandardCopyOption.ATOMIC_MOVE, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                try { java.nio.file.Files.deleteIfExists(temp); } catch (IOException cleanup) {
+                    getLogger().warning("Unable to clean temporary save: " + cleanup.getMessage());
+                }
+            }
             getLogger().info("Player data saved!");
+            return true;
         } catch (IOException e) {
             getLogger().warning("Unable to save file: " + e.getMessage());
+            return false;
         }
+    }
+
+    boolean retireCharacter(Player player, PlayerProfile expected) {
+        UUID id = player.getUniqueId();
+        if (!dataLoadedSuccessfully || profiles.get(id) != expected) return false;
+        profiles.remove(id);
+        if (!writePlayerData()) {
+            profiles.put(id, expected);
+            return false;
+        }
+        statManager.clearCharacterModifiers(player);
+        return true;
     }
 
     public void loadPlayerData() {
@@ -165,7 +200,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
         UUID playerID = player.getUniqueId();
         PlayerProfile profile = profiles.get(playerID);
-        if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
+        if (args.length == 0) {
+            characterMenu.open(player);
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
             if (profile == null) {
                 player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
                 return true;
