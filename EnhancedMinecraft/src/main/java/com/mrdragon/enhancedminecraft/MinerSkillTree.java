@@ -1,55 +1,72 @@
 package com.mrdragon.enhancedminecraft;
 
+import net.kyori.adventure.text.Component;
 import net.kyori.adventure.text.minimessage.MiniMessage;
-import org.bukkit.Bukkit;
-import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
+import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.inventory.InventoryClickEvent;
+import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.inventory.Inventory;
-import org.bukkit.Material;
 import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
-import net.kyori.adventure.text.Component;
 
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
-
-import org.bukkit.event.Listener;
-import org.bukkit.event.EventHandler;
-import org.bukkit.event.inventory.InventoryClickEvent;
-import org.bukkit.event.inventory.InventoryDragEvent;
 
 public class MinerSkillTree implements Listener {
     private final MiniMessage mm = MiniMessage.miniMessage();
-
     private final HashMap<UUID, PlayerProfile> profiles;
+    private final StatManager statManager;
+
+    // A temporary layout. Slot 40 is a test node, not a specialization choice.
+    private static final Map<Integer, Skill> SLOTS = Map.of(
+            49, MinerSkills.MINING_SPEED,
+            40, MinerSkills.MINING_FORTUNE
+    );
+
+    public MinerSkillTree(HashMap<UUID, PlayerProfile> profiles, StatManager statManager) {
+        this.profiles = profiles;
+        this.statManager = statManager;
+    }
 
     public void open(Player player, PlayerProfile profile) {
-        SkillTreeHolder holder = new SkillTreeHolder(mm.deserialize("Miner Skill Tree"));
+        SkillTreeHolder holder = new SkillTreeHolder(mm.deserialize("Miner Skill Tree"), Profession.MINER);
         Inventory inventory = holder.getInventory();
-
-        ItemStack firstItem = createSkillItem(MINING_SPEED, profile);
-        inventory.setItem(49, firstItem);
+        refreshItems(inventory, profile);
         player.openInventory(inventory);
     }
 
-    public MinerSkillTree(HashMap<UUID, PlayerProfile> profiles) {
-        this.profiles = profiles;
+    private void refreshItems(Inventory inventory, PlayerProfile profile) {
+        SLOTS.forEach((slot, skill) -> inventory.setItem(slot, createSkillItem(skill, profile)));
     }
 
     public ItemStack createSkillItem(Skill skill, PlayerProfile profile) {
         ItemStack item = new ItemStack(skill.icon);
         ItemMeta meta = item.getItemMeta();
+        int rank = profile.getSkillLevel(skill.id);
+        String status;
+        if (rank >= skill.maxLevel) {
+            status = "<!italic><green>Fully upgraded!";
+        } else if (!skill.meetsPrerequisite(profile)) {
+            status = "<!italic><red>Requires " + skill.prerequisite.name + " " + skill.prerequisite.maxLevel + "/" + skill.prerequisite.maxLevel;
+        } else if (profile.skillToken < skill.cost) {
+            status = "<!italic><red>Not enough skill tokens!";
+        } else {
+            status = "<!italic><green>Click to upgrade!";
+        }
         meta.displayName(mm.deserialize("<!italic><gold>" + skill.name));
         meta.lore(List.of(
-                mm.deserialize("<!italic><gray>Level: <white>" + profile.getSkillLevel(skill.id) + "/" + skill.maxLevel),
+                mm.deserialize("<!italic><gray>Level: <white>" + rank + "/" + skill.maxLevel),
                 Component.empty(),
                 mm.deserialize("<!italic><gray>" + skill.description),
                 Component.empty(),
-                mm.deserialize("<!italic><yellow>Cost: " + skill.cost + " Skill Token"),
+                mm.deserialize("<!italic><yellow>Cost: " + skill.cost + " Skill Token" + (skill.cost == 1 ? "" : "s")),
                 mm.deserialize("<!italic><gray>Available tokens: <white>" + profile.skillToken),
-                mm.deserialize("<!italic><green>Click to upgrade!")
+                mm.deserialize(status)
         ));
         item.setItemMeta(meta);
         return item;
@@ -57,27 +74,23 @@ public class MinerSkillTree implements Listener {
 
     @EventHandler
     public void onInventoryClick(InventoryClickEvent event) {
-        if (event.getView().getTopInventory().getHolder() instanceof SkillTreeHolder) {
-            event.setCancelled(true);
+        Inventory inventory = event.getView().getTopInventory();
+        if (!(inventory.getHolder() instanceof SkillTreeHolder holder)) return;
+        event.setCancelled(true);
+        if (holder.getProfession() != Profession.MINER
+                || !(event.getWhoClicked() instanceof Player player)
+                || event.getClick() != ClickType.LEFT) return;
 
-            if (event.getWhoClicked() instanceof Player player
-                    && event.getClick() == ClickType.LEFT) {
+        Skill skill = SLOTS.get(event.getRawSlot());
+        PlayerProfile profile = profiles.get(player.getUniqueId());
+        if (skill == null || profile == null || profile.profession != Profession.MINER) return;
 
-                int slot = event.getRawSlot();
-                UUID playerID = player.getUniqueId();
-                PlayerProfile profile = profiles.get(playerID);
-                if (profile == null) {
-                    return;
-                }
-                if (slot == 49) {
-                    if (profile.upgradeSkill(MINING_SPEED)) {
-                        player.sendMessage(mm.deserialize("<green>Skill upgraded!"));
-                        event.getView().getTopInventory().setItem(49, createSkillItem(MINING_SPEED, profile)); //refresh item after purchasing
-                        return;
-                    }
-                    player.sendMessage(mm.deserialize("<red>Cannot upgrade this skill!"));
-                }
-            }
+        if (profile.upgradeSkill(skill)) {
+            statManager.refresh(player);
+            refreshItems(inventory, profile);
+            player.sendMessage(mm.deserialize("<green>Skill upgraded!"));
+        } else {
+            player.sendMessage(mm.deserialize("<red>Cannot upgrade this skill!"));
         }
     }
 
@@ -87,16 +100,4 @@ public class MinerSkillTree implements Listener {
             event.setCancelled(true);
         }
     }
-
-    private static final Skill MINING_SPEED = new Skill(
-            "mining_speed",
-            "Mining Speed",
-            "Increases mining speed by 2% per level",
-            5,
-            1,
-            Material.COAL
-    );
-
-
 }
-

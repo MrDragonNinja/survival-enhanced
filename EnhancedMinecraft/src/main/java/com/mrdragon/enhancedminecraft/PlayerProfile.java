@@ -39,7 +39,8 @@ public class PlayerProfile {
     public boolean upgradeSkill(Skill skill) {
         int currentLevel = getSkillLevel(skill.id);
 
-        if (skill.cost > skillToken || currentLevel >= skill.maxLevel) {
+        if (skill.cost > skillToken || currentLevel >= skill.maxLevel
+                || !skill.meetsPrerequisite(this)) {
             return false;
         }
         skillToken -= skill.cost;

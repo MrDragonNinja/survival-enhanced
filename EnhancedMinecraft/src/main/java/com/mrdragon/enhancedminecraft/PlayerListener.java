@@ -1,50 +1,77 @@
 package com.mrdragon.enhancedminecraft;
 
+import org.bukkit.GameMode;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
+import org.bukkit.event.EventHandler;
 import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
-import org.bukkit.event.EventHandler;
 import org.bukkit.event.block.BlockBreakEvent;
-import org.bukkit.event.player.PlayerJoinEvent;
-import org.bukkit.Material;
-import java.util.HashMap;
-import java.util.List;
-import java.util.UUID;
-import java.util.HashSet;
-import org.bukkit.Location;
+import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.block.BlockPlaceEvent;
+import org.bukkit.event.player.PlayerJoinEvent;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.plugin.java.JavaPlugin;
+
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import java.util.concurrent.ThreadLocalRandom;
 
 public class PlayerListener implements Listener {
-    HashMap<UUID, PlayerProfile> profiles;
-    public PlayerListener(HashMap<UUID, PlayerProfile> playerProfiles) {
-        profiles = playerProfiles;
+    private final HashMap<UUID, PlayerProfile> profiles;
+    private final StatManager statManager;
+    private final JavaPlugin plugin;
+
+    public PlayerListener(HashMap<UUID, PlayerProfile> profiles, StatManager statManager, JavaPlugin plugin) {
+        this.profiles = profiles;
+        this.statManager = statManager;
+        this.plugin = plugin;
     }
 
-    private final HashSet<Location> placedOres = new HashSet<>();
-    private static final List<Material> ACCEPTED_BLOCKS = List.of(
-            Material.DIAMOND_ORE,
-            Material.DEEPSLATE_DIAMOND_ORE,
-            Material.IRON_ORE,
-            Material.DEEPSLATE_IRON_ORE,
-            Material.COAL_ORE,
-            Material.DEEPSLATE_COAL_ORE
+    private final Set<Location> placedOres = new HashSet<>();
+    private record OreBreak(UUID playerID, Location location) {}
+    private final Set<OreBreak> naturalOreBreaks = new HashSet<>();
+
+
+    private static final Map<Material, Material> ORE_DROPS = Map.ofEntries(
+            Map.entry(Material.DIAMOND_ORE, Material.DIAMOND),
+            Map.entry(Material.DEEPSLATE_DIAMOND_ORE, Material.DIAMOND),
+            Map.entry(Material.IRON_ORE, Material.RAW_IRON),
+            Map.entry(Material.DEEPSLATE_IRON_ORE, Material.RAW_IRON),
+            Map.entry(Material.COAL_ORE, Material.COAL),
+            Map.entry(Material.DEEPSLATE_COAL_ORE, Material.COAL),
+            Map.entry(Material.COPPER_ORE, Material.RAW_COPPER),
+            Map.entry(Material.DEEPSLATE_COPPER_ORE, Material.RAW_COPPER),
+            Map.entry(Material.GOLD_ORE, Material.RAW_GOLD),
+            Map.entry(Material.DEEPSLATE_GOLD_ORE, Material.RAW_GOLD),
+            Map.entry(Material.EMERALD_ORE, Material.EMERALD),
+            Map.entry(Material.DEEPSLATE_EMERALD_ORE, Material.EMERALD),
+            Map.entry(Material.REDSTONE_ORE, Material.REDSTONE),
+            Map.entry(Material.DEEPSLATE_REDSTONE_ORE, Material.REDSTONE),
+            Map.entry(Material.LAPIS_ORE, Material.LAPIS_LAZULI),
+            Map.entry(Material.DEEPSLATE_LAPIS_ORE, Material.LAPIS_LAZULI),
+            Map.entry(Material.NETHER_QUARTZ_ORE, Material.QUARTZ),
+            Map.entry(Material.NETHER_GOLD_ORE, Material.GOLD_NUGGET)
     );
 
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
-        UUID playerID = player.getUniqueId();
-        if (!profiles.containsKey(playerID)) {
+        statManager.refresh(player);
+        if (!profiles.containsKey(player.getUniqueId())) {
             player.sendMessage("You do not have a profile yet!\n" +
                     "Select profile with '/class select [miner/farmer/warrior]'");
         }
-
     }
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        Material blockType = event.getBlock().getType();
-        if (ACCEPTED_BLOCKS.contains(blockType)) {
+        if (ORE_DROPS.containsKey(event.getBlockPlaced().getType())) {
             placedOres.add(event.getBlockPlaced().getLocation());
         }
     }
@@ -52,15 +79,22 @@ public class PlayerListener implements Listener {
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBreakBlock(BlockBreakEvent event) {
         Location blockLocation = event.getBlock().getLocation();
-        if (placedOres.contains(blockLocation)) {
-            placedOres.remove(blockLocation);
-            return;
-        }
-
         Player player = event.getPlayer();
-        UUID playerID = player.getUniqueId();
-        PlayerProfile profile = profiles.get(playerID);
+        OreBreak key = new OreBreak(player.getUniqueId(), blockLocation);
+        naturalOreBreaks.remove(key);
+        if (placedOres.remove(blockLocation)) return;
+
+        PlayerProfile profile = profiles.get(player.getUniqueId());
         Material blockType = event.getBlock().getType();
+
+        // Record eligible natural breaks until the actual drop event. If there are no
+        // drops, the marker is removed next tick rather than lingering indefinitely.
+        if (ORE_DROPS.containsKey(blockType) && event.isDropItems()
+                && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE)
+                && statManager.getBonus(player, Stat.MINING_FORTUNE) > 0) {
+            naturalOreBreaks.add(key);
+            plugin.getServer().getScheduler().runTask(plugin, () -> naturalOreBreaks.remove(key));
+        }
 
         int earnedXP = switch (blockType) {
             case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> 20;
@@ -68,7 +102,6 @@ public class PlayerListener implements Listener {
             case COAL_ORE, DEEPSLATE_COAL_ORE -> 5;
             default -> 0;
         };
-
 
         if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER) {
             int pastLevel = profile.level;
@@ -78,6 +111,26 @@ public class PlayerListener implements Listener {
                 player.sendMessage("Level up! You are now Miner level " + profile.level);
             }
         }
+    }
 
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onOreDrop(BlockDropItemEvent event) {
+        Player player = event.getPlayer();
+        OreBreak key = new OreBreak(player.getUniqueId(), event.getBlockState().getLocation());
+        if (!naturalOreBreaks.remove(key)) return;
+        Material expectedDrop = ORE_DROPS.get(event.getBlockState().getType());
+        if (expectedDrop == null) return;
+
+        double chance = statManager.getBonus(player, Stat.MINING_FORTUNE);
+        if (ThreadLocalRandom.current().nextDouble() >= chance) return;
+        // Double the already calculated vanilla drop (including vanilla Fortune).
+        // Never create extra Silk Touch ore blocks or drops for a failed break.
+        for (Item item : event.getItems()) {
+            ItemStack stack = item.getItemStack();
+            if (stack.getType() == expectedDrop) {
+                stack.setAmount(Math.min(stack.getMaxStackSize(), stack.getAmount() * 2));
+                item.setItemStack(stack);
+            }
+        }
     }
 }
