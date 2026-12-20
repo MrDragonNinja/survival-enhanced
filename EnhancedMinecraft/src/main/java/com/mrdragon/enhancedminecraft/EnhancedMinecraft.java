@@ -26,6 +26,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private CharacterMenu characterMenu;
     private TraitMenu traitMenu;
     boolean dataLoadedSuccessfully = false;
+    private KingdomManager kingdomManager;
+    private KingdomMenu kingdomMenu;
+    private KingdomStorage kingdomStorage;
+    private boolean kingdomsLoaded;
 
     @Override
     public void onEnable() {
@@ -38,6 +42,25 @@ public final class EnhancedMinecraft extends JavaPlugin {
         statManager = new StatManager(this, profiles);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
+        kingdomManager = new KingdomManager();
+        kingdomStorage = new KingdomStorage(new File(getDataFolder(), "kingdoms.yml"));
+        try {
+            kingdomStorage.load(kingdomManager);
+            kingdomsLoaded = true;
+        } catch (Exception e) {
+            getLogger().severe("Could not load kingdoms: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        kingdomMenu = new KingdomMenu(this, kingdomManager);
+        getServer().getPluginManager().registerEvents(kingdomMenu, this);
+        getServer().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
+            @org.bukkit.event.EventHandler
+            public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
+                refreshKingdomDisplay();
+            }
+        }, this);
+        refreshKingdomDisplay();
         traitMenu = new TraitMenu(this);
         getServer().getPluginManager().registerEvents(traitMenu, this);
         minerSkillTree.setBackAction(this, characterMenu::open);
@@ -53,6 +76,12 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 characterMenu.tick(player);
             });
         }, 1L, 20L);
+
+        getServer().getPluginManager().registerEvents(
+                new KingdomProtectionListener(kingdomManager),
+                this
+        );
+
         getLogger().info("\n\n---------------\nPlugin has started!\n---------------\n");
     }
 
@@ -252,6 +281,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
             sender.sendMessage(mm.deserialize("<red>Only players can use this command!"));
             return true;
         }
+        if (command.getName().equalsIgnoreCase("kingdom")) {
+            kingdomMenu.command(player, args);
+            return true;
+        }
         UUID playerID = player.getUniqueId();
         PlayerProfile profile = profiles.get(playerID);
         if (args.length == 0) {
@@ -307,6 +340,18 @@ public final class EnhancedMinecraft extends JavaPlugin {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command,
                                       String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("kingdom")) {
+            if (args.length == 1 && sender instanceof Player player) {
+                Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
+                List<String> options = kingdom == null ? List.of("create", "accept") : kingdom.getKing().equals(player.getUniqueId()) ? List.of("claim", "unclaim", "rename", "tag", "invite") : List.of();
+                return options.stream().filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("invite") && sender instanceof Player player) {
+                Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
+                if (kingdom != null && kingdom.getKing().equals(player.getUniqueId())) return getServer().getOnlinePlayers().stream().filter(target -> kingdomManager.getKingdom(target.getUniqueId()) == null).map(Player::getName).filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            }
+            return List.of();
+        }
         if (args.length == 1) {
             return List.of("select", "stats", "skills", "traits");
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
@@ -314,6 +359,27 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
         return List.of();
 
+    }
+
+    boolean saveKingdoms() {
+        if (!kingdomsLoaded) return false;
+        try {
+            kingdomStorage.save(kingdomManager);
+            return true;
+        } catch (Exception e) {
+            getLogger().severe("Could not save kingdoms: " + e.getMessage());
+            return false;
+        }
+    }
+
+    void refreshKingdomDisplay() {
+        for (Player player : getServer().getOnlinePlayers()) {
+            Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
+            String tag = kingdom == null ? null : kingdom.getTag();
+            var display = net.kyori.adventure.text.Component.text(tag == null ? player.getName() : "[" + tag + "] " + player.getName());
+            player.displayName(display);
+            player.playerListName(display);
+        }
     }
 
     private String formatPercent(double fraction) {
