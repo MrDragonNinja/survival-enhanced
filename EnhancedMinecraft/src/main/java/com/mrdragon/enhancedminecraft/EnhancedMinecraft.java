@@ -44,6 +44,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getPluginManager().registerEvents(characterMenu, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
+        getServer().getPluginManager().registerEvents(new CropGrowthListener(), this);
 
         getServer().getScheduler().runTaskTimer(this, () -> {
             statManager.pruneExpiredModifiers();
