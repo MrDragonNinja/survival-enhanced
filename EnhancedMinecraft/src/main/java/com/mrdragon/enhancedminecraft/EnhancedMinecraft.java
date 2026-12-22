@@ -28,6 +28,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     boolean dataLoadedSuccessfully = false;
     private KingdomManager kingdomManager;
     private KingdomMenu kingdomMenu;
+    KingdomUpkeep kingdomUpkeep;
     private KingdomStorage kingdomStorage;
     private boolean kingdomsLoaded;
 
@@ -52,12 +53,16 @@ public final class EnhancedMinecraft extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        kingdomUpkeep = new KingdomUpkeep(this, kingdomManager);
         kingdomMenu = new KingdomMenu(this, kingdomManager);
+        getServer().getScheduler().runTaskTimer(this, () -> kingdomUpkeep.tick(), 1200L, 1200L);
         getServer().getPluginManager().registerEvents(kingdomMenu, this);
         getServer().getPluginManager().registerEvents(new org.bukkit.event.Listener() {
             @org.bukkit.event.EventHandler
             public void onJoin(org.bukkit.event.player.PlayerJoinEvent event) {
                 refreshKingdomDisplay();
+                Kingdom k=kingdomManager.getKingdom(event.getPlayer().getUniqueId());
+                if(k!=null && k.treasury.unpaid()) event.getPlayer().sendMessage("Kingdom upkeep: "+kingdomUpkeep.status(k));
             }
         }, this);
         refreshKingdomDisplay();
@@ -78,7 +83,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }, 1L, 20L);
 
         getServer().getPluginManager().registerEvents(
-                new KingdomProtectionListener(kingdomManager),
+                new KingdomProtectionListener(kingdomManager, kingdomUpkeep),
                 this
         );
 
@@ -343,12 +348,31 @@ public final class EnhancedMinecraft extends JavaPlugin {
         if (command.getName().equalsIgnoreCase("kingdom")) {
             if (args.length == 1 && sender instanceof Player player) {
                 Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
-                List<String> options = kingdom == null ? List.of("create", "accept") : kingdom.getKing().equals(player.getUniqueId()) ? List.of("claim", "unclaim", "rename", "tag", "invite") : List.of();
+                List<String> options = new java.util.ArrayList<>(List.of("map", "borders"));
+                if (kingdom == null) options.addAll(List.of("create", "accept"));
+                else {
+                    UUID id = player.getUniqueId();
+                    if (kingdom.getKing().equals(id)) options.addAll(List.of("unclaimall", "role", "disband")); else options.add("leave");
+                    if (kingdom.hasPermission(id, KingdomPermission.CLAIM_TERRITORY)) options.add("claim");
+                    if (kingdom.hasPermission(id, KingdomPermission.UNCLAIM_TERRITORY)) options.add("unclaim");
+                    if (kingdom.hasPermission(id, KingdomPermission.CHANGE_NAME)) options.add("rename");
+                    if (kingdom.hasPermission(id, KingdomPermission.CHANGE_TAG)) options.add("tag");
+                    if (kingdom.hasPermission(id, KingdomPermission.INVITE_MEMBERS)) options.add("invite");
+                }
                 return options.stream().filter(option -> option.startsWith(args[0].toLowerCase(Locale.ROOT))).toList();
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("map")) return List.of("once").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            if (args.length == 2 && args[0].equalsIgnoreCase("role") && sender instanceof Player player) {
+                Kingdom k = kingdomManager.getKingdom(player.getUniqueId());
+                if (k != null && k.getKing().equals(player.getUniqueId())) return List.of("create", "rename").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            }
+            if (args.length == 2 && args[0].equalsIgnoreCase("unclaimall") && sender instanceof Player player) {
+                Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
+                if (kingdom != null && kingdom.getKing().equals(player.getUniqueId()) && "confirm".startsWith(args[1].toLowerCase(Locale.ROOT))) return List.of("confirm");
             }
             if (args.length == 2 && args[0].equalsIgnoreCase("invite") && sender instanceof Player player) {
                 Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
-                if (kingdom != null && kingdom.getKing().equals(player.getUniqueId())) return getServer().getOnlinePlayers().stream().filter(target -> kingdomManager.getKingdom(target.getUniqueId()) == null).map(Player::getName).filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+                if (kingdom != null && kingdom.hasPermission(player.getUniqueId(), KingdomPermission.INVITE_MEMBERS)) return getServer().getOnlinePlayers().stream().filter(target -> kingdomManager.getKingdom(target.getUniqueId()) == null).map(Player::getName).filter(name -> name.toLowerCase(Locale.ROOT).startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
             }
             return List.of();
         }
@@ -388,6 +412,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (kingdomUpkeep != null) kingdomUpkeep.tick();
         if (statManager != null) {
             getServer().getOnlinePlayers().forEach(statManager::clearAppliedModifiers);
         }

@@ -12,6 +12,9 @@ public class KingdomManager {
         if (kingdom.getClaims().isEmpty() && kingdom.getMembers().size() == 1) kingdoms.remove(kingdom);
     }
 
+    public boolean disband(Kingdom kingdom) { return kingdoms.remove(kingdom); }
+    public void restore(Kingdom kingdom) { kingdoms.add(kingdom); }
+
     public Set<Kingdom> getKingdoms() {
         return Set.copyOf(kingdoms);
     }
@@ -36,6 +39,12 @@ public class KingdomManager {
             }
         }
         return visited.size() == remaining.size() && kingdom.getClaims().remove(target);
+    }
+
+    public int unclaimAll(Kingdom kingdom) {
+        int count = kingdom.getClaims().size();
+        kingdom.getClaims().clear();
+        return count;
     }
 
     public Kingdom createKingdom(String name, UUID king) {
@@ -74,7 +83,9 @@ public class KingdomManager {
             return false;
         }
 
-        return kingdom.getMembers().remove(player);
+        if (!kingdom.getMembers().remove(player)) return false;
+        kingdom.clearAssignment(player);
+        return true;
     }
 
     public Kingdom getKingdomAtChunk(String world, int x, int z) {

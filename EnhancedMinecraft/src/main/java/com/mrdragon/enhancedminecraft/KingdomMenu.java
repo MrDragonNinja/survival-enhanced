@@ -6,12 +6,19 @@ import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.Bukkit;
 import org.bukkit.Material;
 import org.bukkit.Chunk;
+import org.bukkit.Particle;
+import org.bukkit.Location;
+import org.bukkit.World;
+import org.bukkit.scheduler.BukkitRunnable;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
+import org.bukkit.event.EventPriority;
 import org.bukkit.event.Listener;
 import org.bukkit.event.inventory.InventoryClickEvent;
 import org.bukkit.event.inventory.InventoryDragEvent;
 import org.bukkit.event.inventory.ClickType;
+import org.bukkit.event.player.PlayerMoveEvent;
+import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
@@ -23,7 +30,10 @@ public final class KingdomMenu implements Listener {
     private final EnhancedMinecraft plugin;
     private final KingdomManager manager;
     private final Map<UUID, Kingdom> invites = new HashMap<>();
-    private enum Page { MAIN, MEMBERS, TERRITORY, MANAGEMENT, TREASURY, ROLES }
+    private final Set<UUID> mapEnabled = new HashSet<>();
+    private record UnclaimConfirmation(Kingdom kingdom, long expiry) {}
+    private final Map<UUID, UnclaimConfirmation> unclaimAllConfirmations = new HashMap<>();
+    private enum Page { MAIN, MEMBERS, TERRITORY, TERRITORY_MAP, MANAGEMENT, TREASURY, ROLES, MEMBER, ASSIGN, EDIT_ROLE, CONFIRM }
 
     private static final class Holder implements InventoryHolder {
         final UUID viewer;
@@ -31,12 +41,18 @@ public final class KingdomMenu implements Listener {
         final Page page;
         final int number;
         final Inventory inventory;
+        final Map<Integer, UUID> memberSlots = new HashMap<>();
+        final Map<Integer, String> roleSlots = new HashMap<>();
+        UUID target;
+        String role;
+        String operation;
         Holder(Player player, Kingdom kingdom, Page page, int number) {
             this.viewer = player.getUniqueId();
             this.kingdom = kingdom;
             this.page = page;
             this.number = number;
-            inventory = Bukkit.createInventory(this, page == Page.MEMBERS ? 54 : 27, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT)));
+            int size = page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE ? 54 : 27;
+            inventory = Bukkit.createInventory(this, size, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT).replace('_', ' ')));
         }
         public Inventory getInventory() { return inventory; }
     }
@@ -44,9 +60,22 @@ public final class KingdomMenu implements Listener {
     KingdomMenu(EnhancedMinecraft plugin, KingdomManager manager) {
         this.plugin = plugin;
         this.manager = manager;
+        for (String value : plugin.getConfig().getStringList("kingdom-map-enabled")) {
+            try {
+                mapEnabled.add(UUID.fromString(value));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
     }
 
     private boolean king(Player player, Kingdom kingdom) { return kingdom != null && kingdom.getKing().equals(player.getUniqueId()); }
+    private boolean can(Player p, Kingdom k, KingdomPermission permission) { return k != null && k.hasPermission(p.getUniqueId(), permission); }
+    private boolean manage(Player p, Kingdom k) { return king(p,k) || can(p,k,KingdomPermission.CHANGE_NAME) || can(p,k,KingdomPermission.CHANGE_TAG); }
+    private boolean saveRoles(Player p, Kingdom k, Map<String,EnumSet<KingdomPermission>> roles, Map<UUID,String> assignments) {
+        if (plugin.saveKingdoms()) return true;
+        k.restoreRoles(roles, assignments); message(p,"Could not save role changes."); return false;
+    }
+    private String format(double value) { return String.format(Locale.ROOT,"%.2f",value); }
     private void message(Player player, String text) { player.sendMessage(Component.text(text)); }
     private ItemStack item(Material material, String name, String... lore) {
         ItemStack item = new ItemStack(material);
@@ -72,51 +101,81 @@ public final class KingdomMenu implements Listener {
         Kingdom kingdom = manager.getKingdom(player.getUniqueId());
         if (kingdom == null) { message(player,"Create a kingdom with /kingdom create or accept an invitation."); return; }
         boolean king = king(player,kingdom);
-        if (page == Page.MANAGEMENT && !king) { message(player,"Only the King can manage the kingdom."); return; }
+        if (page == Page.MANAGEMENT && !manage(player,kingdom)) { message(player,"You do not have management permissions."); return; }
         Holder holder = new Holder(player,kingdom,page,number);
         Inventory inv = holder.inventory;
         switch (page) {
             case MAIN -> {
-                inv.setItem(4,head(kingdom.getKing(),kingdom.getName(),"King: " + name(kingdom.getKing()),"Tag: " + (kingdom.getTag()==null?"None":kingdom.getTag()),"Members: " + kingdom.getMembers().size(),"Claims: " + kingdom.getClaims().size(),"Your role: " + (king?"King":"Citizen")));
+                inv.setItem(4,head(kingdom.getKing(),kingdom.getName(),"King: " + name(kingdom.getKing()),"Tag: " + (kingdom.getTag()==null?"None":kingdom.getTag()),"Members: " + kingdom.getMembers().size(),"Claims: " + kingdom.getClaims().size(),"Your role: " + kingdom.roleOf(player.getUniqueId())));
                 inv.setItem(10,item(Material.PLAYER_HEAD,"Members","View kingdom members"));
                 inv.setItem(12,item(Material.MAP,"Territory","View claimed land"));
-                inv.setItem(14,item(Material.GOLD_INGOT,"Treasury","Upkeep and deposits coming later"));
+                inv.setItem(14,item(Material.GOLD_INGOT,"Treasury","View reserves, deposit and withdraw resources"));
                 inv.setItem(16,item(Material.BOOK,"Roles","View current roles"));
-                inv.setItem(22,king?item(Material.REDSTONE,"Kingdom Management","Rename or change tag"):item(Material.BARRIER,"Kingdom Management","King only"));
+                inv.setItem(22,manage(player,kingdom)?item(Material.REDSTONE,"Kingdom Management","Rename or change tag"):item(Material.BARRIER,"Kingdom Management","Permission required"));
             }
             case MEMBERS -> {
                 List<UUID> members = new ArrayList<>(kingdom.getMembers());
                 members.sort(Comparator.comparing((UUID id) -> !id.equals(kingdom.getKing())).thenComparing(UUID::toString));
                 for (int i=number*45;i<Math.min(members.size(),number*45+45);i++) {
                     UUID id=members.get(i);
-                    inv.setItem(i%45,head(id,name(id),id.equals(kingdom.getKing())?"King":"Citizen",Bukkit.getPlayer(id)!=null?"Online":"Offline"));
+                    holder.memberSlots.put(i%45,id);
+                    inv.setItem(i%45,head(id,name(id),kingdom.roleOf(id),Bukkit.getPlayer(id)!=null?"Online":"Offline"));
                 }
                 if (number>0) inv.setItem(45,item(Material.ARROW,"Previous page"));
                 if ((number+1)*45<members.size()) inv.setItem(53,item(Material.ARROW,"Next page"));
                 inv.setItem(49,item(Material.ARROW,"Back"));
-                if (king) inv.setItem(47,item(Material.PAPER,"Invite member","/kingdom invite <player>"));
+                if (can(player,kingdom,KingdomPermission.INVITE_MEMBERS)) inv.setItem(47,item(Material.PAPER,"Invite member","/kingdom invite <player>"));
             }
             case TERRITORY -> {
                 inv.setItem(4,item(Material.MAP,"Territory","Claimed chunks: " + kingdom.getClaims().size(),"Area: " + 256L*kingdom.getClaims().size()+" blocks squared"));
-                inv.setItem(11,item(king?Material.GRASS_BLOCK:Material.BARRIER,"Claim current chunk",king?"Must touch existing territory":"King only"));
-                inv.setItem(15,item(king?Material.IRON_SHOVEL:Material.BARRIER,"Unclaim current chunk",king?"Cannot disconnect territory or remove final claim":"King only"));
+                inv.setItem(11,item(can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?Material.GRASS_BLOCK:Material.BARRIER,"Claim current chunk",can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?"Must touch existing territory":"Permission required"));
+                inv.setItem(15,item(can(player,kingdom,KingdomPermission.UNCLAIM_TERRITORY)?Material.IRON_SHOVEL:Material.BARRIER,"Unclaim current chunk",can(player,kingdom,KingdomPermission.UNCLAIM_TERRITORY)?"Cannot disconnect territory or remove final claim":"Permission required"));
+                inv.setItem(20,item(Material.FILLED_MAP,"Nearby territory map","Open a visual chunk map"));
+                inv.setItem(24,item(Material.COMPASS,"Chat map",mapEnabled.contains(player.getUniqueId())?"Enabled - updates as you cross chunks":"Disabled - click to toggle"));
+                if (king) inv.setItem(26,item(Material.TNT,"Abandon all territory","Removes every kingdom claim","Requires confirmation"));
+                inv.setItem(21,item(Material.BLAZE_ROD,"Show borders","15 seconds"));
                 inv.setItem(22,item(Material.ARROW,"Back"));
+            }
+            case TERRITORY_MAP -> {
+                fillTerritoryMap(inv, player, kingdom);
+                inv.setItem(45,item(Material.LIGHT_GRAY_CONCRETE,"Wilderness"));
+                inv.setItem(46,item(Material.LIME_CONCRETE,"Your kingdom"));
+                inv.setItem(47,item(Material.RED_CONCRETE,"Other kingdom"));
+                inv.setItem(48,item(Material.YELLOW_CONCRETE,"Your position"));
+                inv.setItem(49,item(Material.ARROW,"Back"));
+                inv.setItem(53,item(Material.COMPASS,"Chat map",mapEnabled.contains(player.getUniqueId())?"Enabled":"Disabled","Click to toggle"));
             }
             case MANAGEMENT -> {
                 inv.setItem(11,item(Material.NAME_TAG,"Rename kingdom","Click for command instructions"));
                 inv.setItem(13,item(Material.PAPER,"Change tag","Click for command instructions"));
                 inv.setItem(15,item(Material.BARRIER,"Remove tag"));
+                if (king) inv.setItem(26,item(Material.TNT,"Disband kingdom","Requires confirmation"));
                 inv.setItem(22,item(Material.ARROW,"Back"));
             }
             case TREASURY -> {
-                inv.setItem(13,item(Material.GOLD_INGOT,"Treasury","Deposits and upkeep are not implemented yet"));
-                inv.setItem(22,item(Material.ARROW,"Back"));
+                double[] rates=plugin.kingdomUpkeep.cost(kingdom.getClaims().size());
+                for(int i=0;i<3;i++) {
+                    int col=2+i*2;
+                    inv.setItem(col,item(KingdomUpkeep.ITEMS[i],KingdomUpkeep.NAMES[i],"Reserve: "+kingdom.treasury.balance[i],"Per interval: "+format(rates[i]),"Accrued: "+format(kingdom.treasury.accrued[i]),"Outstanding: "+format(kingdom.treasury.debt[i])));
+                    inv.setItem(9+col,item(can(player,kingdom,KingdomPermission.DEPOSIT_RESOURCES)?Material.LIME_CONCRETE:Material.BARRIER,"Deposit "+KingdomUpkeep.NAMES[i],"Left: 1 | Right: 64 | Shift-left: all","Blocks count as 9; use all for blocks"));
+                    inv.setItem(18+col,item(can(player,kingdom,KingdomPermission.WITHDRAW_RESOURCES)?Material.RED_CONCRETE:Material.BARRIER,"Withdraw "+KingdomUpkeep.NAMES[i],"Left: 1 | Right: 64 | Shift-left: all that fits"));
+                }
+                inv.setItem(0,item(Material.CLOCK,"Upkeep",plugin.kingdomUpkeep.status(kingdom),"Next payment: "+plugin.kingdomUpkeep.next(kingdom),plugin.kingdomUpkeep.coverage(kingdom)));
+                inv.setItem(26,item(Material.ARROW,"Back"));
             }
             case ROLES -> {
-                inv.setItem(11,item(Material.GOLDEN_HELMET,"King","Claim land and manage kingdom"));
-                inv.setItem(15,item(Material.IRON_HELMET,"Citizen","Build and view kingdom menus"));
-                inv.setItem(22,item(Material.ARROW,"Back"));
+                List<String> roles = new ArrayList<>(kingdom.roleNames());
+                roles.add(0,"King");
+                for(int i=number*45;i<Math.min(roles.size(),number*45+45);i++) {
+                    String role=roles.get(i); holder.roleSlots.put(i%45,role);
+                    inv.setItem(i%45,item(role.equals("King")?Material.GOLDEN_HELMET:Material.IRON_HELMET,role,role.equals("King")?"All permissions - permanent":king?"Click to edit permissions":"Click to view permissions"));
+                }
+                if(number>0) inv.setItem(45,item(Material.ARROW,"Previous page"));
+                if((number+1)*45<roles.size()) inv.setItem(53,item(Material.ARROW,"Next page"));
+                inv.setItem(49,item(Material.ARROW,"Back"));
+                if(king) inv.setItem(47,item(Material.EMERALD,"Create role","/kingdom role create <name>"));
             }
+            default -> { return; }
         }
         player.openInventory(inv);
     }
@@ -126,8 +185,9 @@ public final class KingdomMenu implements Listener {
     @EventHandler public void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof Holder holder)) return;
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || event.getClick()!=ClickType.LEFT || !holder.viewer.equals(player.getUniqueId()) || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
+        if (!(event.getWhoClicked() instanceof Player player) || (event.getClick()!=ClickType.LEFT && !(holder.page==Page.TREASURY && (event.getClick()==ClickType.RIGHT || event.getClick()==ClickType.SHIFT_LEFT))) || !holder.viewer.equals(player.getUniqueId()) || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
         int slot=event.getRawSlot();
+        ClickType click=event.getClick();
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder()!=holder || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
             boolean king=king(player,holder.kingdom);
@@ -145,37 +205,176 @@ public final class KingdomMenu implements Listener {
                     if(slot==49) open(player);
                     else if(slot==45 && holder.number>0) open(player,Page.MEMBERS,holder.number-1);
                     else if(slot==53 && (holder.number+1)*45<holder.kingdom.getMembers().size()) open(player,Page.MEMBERS,holder.number+1);
-                    else if(slot==47 && king) { player.closeInventory(); message(player,"Use /kingdom invite <player>."); }
+                    else if(slot==47 && can(player,holder.kingdom,KingdomPermission.INVITE_MEMBERS)) { player.closeInventory(); message(player,"Use /kingdom invite <player>."); }
+                    else if(holder.memberSlots.containsKey(slot)) openMember(player,holder.kingdom,holder.memberSlots.get(slot));
                 }
                 case TERRITORY -> {
                     if(slot==22) open(player);
-                    else if(slot==11 || slot==15) { if(king) { claim(player,slot==15); open(player,Page.TERRITORY,0); } else message(player,"Only the King can manage claims."); }
+                    else if(slot==11 || slot==15) { claim(player,slot==15); open(player,Page.TERRITORY,0); }
+                    else if(slot==20) open(player,Page.TERRITORY_MAP,0);
+                    else if(slot==21) { player.closeInventory(); showBorders(player); }
+                    else if(slot==24) { toggleMap(player); open(player,Page.TERRITORY,0); }
+                    else if(slot==26 && king) { player.closeInventory(); beginUnclaimAll(player); }
+                }
+                case TERRITORY_MAP -> {
+                    if(slot==49) open(player,Page.TERRITORY,0);
+                    else if(slot==53) { toggleMap(player); open(player,Page.TERRITORY_MAP,0); }
                 }
                 case MANAGEMENT -> {
                     if(slot==22) open(player);
-                    else if(king && slot==11) { player.closeInventory(); message(player,"Use /kingdom rename <name> (spaces allowed, max 32 characters)."); }
-                    else if(king && slot==13) { player.closeInventory(); message(player,"Use /kingdom tag <tag> (1-5 letters or digits)."); }
-                    else if(king && slot==15) { setTag(player,null); open(player,Page.MANAGEMENT,0); }
+                    else if(can(player,holder.kingdom,KingdomPermission.CHANGE_NAME) && slot==11) { player.closeInventory(); message(player,"Use /kingdom rename <name> (spaces allowed, max 32 characters)."); }
+                    else if(can(player,holder.kingdom,KingdomPermission.CHANGE_TAG) && slot==13) { player.closeInventory(); message(player,"Use /kingdom tag <tag> (1-5 letters or digits)."); }
+                    else if(can(player,holder.kingdom,KingdomPermission.CHANGE_TAG) && slot==15) { setTag(player,null); open(player,Page.MANAGEMENT,0); }
+                    else if(king && slot==26) confirmMenu(player,holder.kingdom,"disband",null,null);
                 }
-                case TREASURY, ROLES -> { if(slot==22) open(player); }
+                case TREASURY -> {
+                    if(slot==26) open(player);
+                    else if(slot==0) open(player,Page.TREASURY,0);
+                    else if(slot==11||slot==13||slot==15||slot==20||slot==22||slot==24) {
+                        boolean deposit=slot<18;
+                        int resource=(slot%9-2)/2;
+                        int amount=click==ClickType.SHIFT_LEFT?(deposit?Integer.MAX_VALUE:2304):click==ClickType.RIGHT?64:1;
+                        message(player,plugin.kingdomUpkeep.transfer(player,holder.kingdom,resource,deposit,amount));
+                        open(player,Page.TREASURY,0);
+                    }
+                }
+                case ROLES -> {
+                    if(slot==49) open(player);
+                    else if(slot==45 && holder.number>0) open(player,Page.ROLES,holder.number-1);
+                    else if(slot==53 && (holder.number+1)*45<holder.kingdom.roleNames().size()+1) open(player,Page.ROLES,holder.number+1);
+                    else if(slot==47 && king) { player.closeInventory(); message(player,"Use /kingdom role create <name>."); }
+                    else if(holder.roleSlots.containsKey(slot)) editRole(player,holder.kingdom,holder.roleSlots.get(slot),0);
+                }
+                case MEMBER, ASSIGN, EDIT_ROLE, CONFIRM -> handleDetail(player,holder,slot);
             }
         });
     }
+    private void fillTerritoryMap(Inventory inv, Player player, Kingdom kingdom) {
+        Chunk center = player.getLocation().getChunk();
+        String world = center.getWorld().getName();
+        int startX = center.getX() - 4;
+        int startZ = center.getZ() - 2;
+        for (int row = 0; row < 5; row++) {
+            for (int col = 0; col < 9; col++) {
+                int x = startX + col;
+                int z = startZ + row;
+                Kingdom owner = manager.getKingdomAtChunk(world, x, z);
+                boolean current = x == center.getX() && z == center.getZ();
+                Material material = current ? Material.YELLOW_CONCRETE : owner == null ? Material.LIGHT_GRAY_CONCRETE : owner == kingdom ? Material.LIME_CONCRETE : Material.RED_CONCRETE;
+                String title = current ? "You are here" : owner == null ? "Wilderness" : owner == kingdom ? kingdom.getName() : owner.getName();
+                inv.setItem(row * 9 + col, item(material, title, "Chunk " + x + ", " + z));
+            }
+        }
+    }
+
+    private void toggleMap(Player player) {
+        UUID id = player.getUniqueId();
+        if (mapEnabled.remove(id)) {
+            message(player,"Kingdom map disabled.");
+        } else {
+            mapEnabled.add(id);
+            message(player,"Kingdom map enabled. It will update when you enter another chunk.");
+            sendChatMap(player);
+        }
+        plugin.getConfig().set("kingdom-map-enabled", mapEnabled.stream().map(UUID::toString).sorted().toList());
+        plugin.saveConfig();
+    }
+
+    private void sendChatMap(Player player) {
+        sendChatMap(player, player.getLocation().getChunk());
+    }
+
+    private void sendChatMap(Player player, Chunk center) {
+        String world = center.getWorld().getName();
+        Kingdom own = manager.getKingdom(player.getUniqueId());
+        player.sendMessage(Component.text("Kingdom Map | N ^  E >  S v  W <", NamedTextColor.GOLD));
+        for (int dz = -4; dz <= 4; dz++) {
+            Component line = Component.empty();
+            for (int dx = -4; dx <= 4; dx++) {
+                int x = center.getX() + dx;
+                int z = center.getZ() + dz;
+                if (dx == 0 && dz == 0) {
+                    line = line.append(Component.text("● ", NamedTextColor.GOLD));
+                    continue;
+                }
+                Kingdom owner = manager.getKingdomAtChunk(world, x, z);
+                NamedTextColor color = owner == null ? NamedTextColor.GRAY : owner == own ? NamedTextColor.GREEN : NamedTextColor.RED;
+                line = line.append(Component.text("■ ", color));
+            }
+            player.sendMessage(line);
+        }
+        Kingdom current = manager.getKingdomAtChunk(world, center.getX(), center.getZ());
+        String territory = current == null ? "Wilderness" : current.getName();
+        player.sendMessage(Component.text("Chunk: " + center.getX() + ", " + center.getZ() + " | " + territory, NamedTextColor.GRAY));
+        player.sendMessage(Component.text("Gray: unclaimed  Green: yours  Red: other  Gold: you", NamedTextColor.DARK_GRAY));
+    }
+
+    private void beginUnclaimAll(Player player) {
+        Kingdom kingdom = manager.getKingdom(player.getUniqueId());
+        if (!king(player, kingdom)) { message(player,"Only the King can abandon territory."); return; }
+        if (kingdom.getClaims().isEmpty()) { message(player,"Your kingdom has no claimed chunks."); return; }
+        unclaimAllConfirmations.put(player.getUniqueId(), new UnclaimConfirmation(kingdom, System.currentTimeMillis() + 60000L));
+        message(player,"This will abandon all " + kingdom.getClaims().size() + " claimed chunks.");
+        message(player,"Run /kingdom unclaimall confirm within 60 seconds to continue.");
+    }
+
+    private void confirmUnclaimAll(Player player) {
+        Kingdom kingdom = manager.getKingdom(player.getUniqueId());
+        if (!king(player, kingdom)) { message(player,"Only the King can abandon territory."); return; }
+        UnclaimConfirmation confirmation = unclaimAllConfirmations.remove(player.getUniqueId());
+        if (confirmation == null || confirmation.kingdom() != kingdom || confirmation.expiry() < System.currentTimeMillis()) {
+            message(player,"No active confirmation. Run /kingdom unclaimall first.");
+            return;
+        }
+        if (!plugin.kingdomUpkeep.tick()) { message(player,"Could not save upkeep."); return; }
+        Set<KingdomClaim> before = new HashSet<>(kingdom.getClaims());
+        int removed = manager.unclaimAll(kingdom);
+        if (!plugin.saveKingdoms()) {
+            kingdom.getClaims().addAll(before);
+            message(player,"Could not save the territory change.");
+            return;
+        }
+        message(player,"Abandoned all " + removed + " claimed chunks.");
+        if (mapEnabled.contains(player.getUniqueId())) sendChatMap(player);
+    }
+
+    @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
+    public void onMove(PlayerMoveEvent event) {
+        if (event.getTo() == null) return;
+        Location origin=event.getFrom(), destination=event.getTo();
+        if(origin.getWorld().equals(destination.getWorld()) && (origin.getBlockX()>>4)==(destination.getBlockX()>>4) && (origin.getBlockZ()>>4)==(destination.getBlockZ()>>4)) return;
+        Chunk from = origin.getChunk();
+        Chunk to = destination.getChunk();
+        Player player = event.getPlayer();
+        Kingdom previous = manager.getKingdomAtChunk(from.getWorld().getName(),from.getX(),from.getZ());
+        Kingdom next = manager.getKingdomAtChunk(to.getWorld().getName(),to.getX(),to.getZ());
+        if(previous != next) player.sendActionBar(Component.text(next==null?"Wilderness":"Entering " + next.getName(),next==null?NamedTextColor.GRAY:NamedTextColor.GOLD));
+        if(mapEnabled.contains(player.getUniqueId())) sendChatMap(player, to);
+    }
+
+    @EventHandler
+    public void onQuit(PlayerQuitEvent event) {
+        unclaimAllConfirmations.remove(event.getPlayer().getUniqueId());
+    }
+
     private void claim(Player player, boolean remove) {
         Kingdom kingdom=manager.getKingdom(player.getUniqueId());
-        if(!king(player,kingdom)) { message(player,"Only the King can manage claims."); return; }
+        if(!can(player,kingdom,remove?KingdomPermission.UNCLAIM_TERRITORY:KingdomPermission.CLAIM_TERRITORY)) { message(player,"You do not have permission to manage this claim."); return; }
         Chunk chunk=player.getLocation().getChunk();
         String world=chunk.getWorld().getName();
         int x=chunk.getX(), z=chunk.getZ();
+        if (!plugin.kingdomUpkeep.tick()) { message(player,"Could not save upkeep."); return; }
+        if (!remove && !plugin.kingdomUpkeep.canClaim(kingdom)) { message(player,"Pay outstanding upkeep before claiming more land."); return; }
         Set<KingdomClaim> before=new HashSet<>(kingdom.getClaims());
         boolean success=remove?manager.unclaimChunk(kingdom,world,x,z):manager.claimChunk(kingdom,world,x,z);
         if(!success) { message(player,remove?"Cannot unclaim: not yours, final claim, or territory would split.":"Cannot claim: already owned or not adjacent to your territory."); return; }
         if(!plugin.saveKingdoms()) { kingdom.getClaims().clear(); kingdom.getClaims().addAll(before); message(player,"Could not save the claim change."); return; }
         message(player,(remove?"Unclaimed":"Claimed")+" chunk "+x+", "+z+".");
+        if (mapEnabled.contains(player.getUniqueId())) sendChatMap(player);
     }
     private void setTag(Player player,String tag) {
         Kingdom kingdom=manager.getKingdom(player.getUniqueId());
-        if(!king(player,kingdom)) { message(player,"Only the King can change the tag."); return; }
+        if(!can(player,kingdom,KingdomPermission.CHANGE_TAG)) { message(player,"You do not have permission to change the tag."); return; }
         String previous=kingdom.getTag();
         kingdom.setTag(tag);
         if(!plugin.saveKingdoms()) { kingdom.setTag(previous); message(player,"Could not save tag."); return; }
@@ -196,8 +395,25 @@ public final class KingdomMenu implements Listener {
                 open(player);
             }
             case "claim", "unclaim" -> { if(args.length==1) claim(player,action.equals("unclaim")); }
+            case "map" -> {
+                if (args.length == 2 && args[1].equalsIgnoreCase("once")) { sendChatMap(player); return; }
+                if (args.length != 1) { message(player,"Use /kingdom map [once]."); return; }
+                toggleMap(player);
+            }
+            case "borders" -> showBorders(player);
+            case "leave" -> {
+                if(kingdom==null || king(player,kingdom)) { message(player,"The King must transfer kingship or disband first."); return; }
+                confirmMenu(player,kingdom,"leave",player.getUniqueId(),null);
+            }
+            case "disband" -> { if(king(player,kingdom)) confirmMenu(player,kingdom,"disband",null,null); }
+            case "role" -> roleCommand(player,kingdom,args);
+            case "unclaimall" -> {
+                if (args.length == 1) beginUnclaimAll(player);
+                else if (args.length == 2 && args[1].equalsIgnoreCase("confirm")) confirmUnclaimAll(player);
+                else message(player,"Use /kingdom unclaimall or /kingdom unclaimall confirm.");
+            }
             case "rename" -> {
-                if(!king(player,kingdom)) { message(player,"Only the King can rename the kingdom."); return; }
+                if(!can(player,kingdom,KingdomPermission.CHANGE_NAME)) { message(player,"You do not have permission to rename the kingdom."); return; }
                 String name=String.join(" ",Arrays.copyOfRange(args,1,args.length)).strip();
                 if(name.isEmpty() || name.length()>32 || name.chars().anyMatch(Character::isISOControl)) { message(player,"Enter a name of 1-32 characters."); return; }
                 String previous=kingdom.getName();
@@ -211,7 +427,7 @@ public final class KingdomMenu implements Listener {
                 setTag(player,args[1].equalsIgnoreCase("clear")?null:args[1]);
             }
             case "invite" -> {
-                if(!king(player,kingdom) || args.length!=2) { message(player,"King only: /kingdom invite <player>."); return; }
+                if(!can(player,kingdom,KingdomPermission.INVITE_MEMBERS) || args.length!=2) { message(player,"Permission required: /kingdom invite <player>."); return; }
                 Player target=Bukkit.getPlayerExact(args[1]);
                 if(target==null || manager.getKingdom(target.getUniqueId())!=null) { message(player,"Player must be online and not in a kingdom."); return; }
                 invites.put(target.getUniqueId(),kingdom);
@@ -220,13 +436,179 @@ public final class KingdomMenu implements Listener {
             }
             case "accept" -> {
                 Kingdom invited=invites.get(player.getUniqueId());
-                if(invited==null || !manager.addMember(invited,player.getUniqueId())) { message(player,"No valid invitation, or already in a kingdom."); return; }
+                if(invited==null || !manager.getKingdoms().contains(invited) || !manager.addMember(invited,player.getUniqueId())) { message(player,"No valid invitation, or already in a kingdom."); return; }
                 if(!plugin.saveKingdoms()) { manager.removeMember(invited,player.getUniqueId()); message(player,"Could not save membership."); return; }
                 invites.remove(player.getUniqueId());
                 plugin.refreshKingdomDisplay();
                 open(player);
             }
-            default -> message(player,"Use /kingdom, create, claim, unclaim, rename, tag, invite or accept.");
+            default -> message(player,"Use /kingdom, create, claim, unclaim, map, unclaimall, rename, tag, invite, accept, role, leave, disband or borders.");
         }
+    }
+
+    private void openMember(Player p, Kingdom k, UUID target) {
+        if(!k.getMembers().contains(target)) { open(p,Page.MEMBERS,0); return; }
+        Holder h=new Holder(p,k,Page.MEMBER,0); h.target=target;
+        h.inventory.setItem(4,head(target,name(target),"Role: " + k.roleOf(target),Bukkit.getPlayer(target)!=null?"Online":"Offline"));
+        if(!target.equals(k.getKing())) {
+            if(can(p,k,KingdomPermission.ASSIGN_ROLES)) h.inventory.setItem(11,item(Material.NAME_TAG,"Change role"));
+            if(can(p,k,KingdomPermission.KICK_MEMBERS) && !target.equals(p.getUniqueId())) h.inventory.setItem(15,item(Material.BARRIER,"Kick member"));
+            if(king(p,k)) h.inventory.setItem(13,item(Material.GOLDEN_HELMET,"Transfer kingship"));
+        }
+        h.inventory.setItem(22,item(Material.ARROW,"Back")); p.openInventory(h.inventory);
+    }
+    private void assignMenu(Player p, Kingdom k, UUID target, int page) {
+        if(!can(p,k,KingdomPermission.ASSIGN_ROLES) || target.equals(k.getKing()) || !k.getMembers().contains(target)) return;
+        Holder h=new Holder(p,k,Page.ASSIGN,page); h.target=target;
+        List<String> roles=new ArrayList<>(k.roleNames());
+        for(int i=page*45;i<Math.min(roles.size(),page*45+45);i++) {
+            String role=roles.get(i); h.roleSlots.put(i%45,role);
+            h.inventory.setItem(i%45,item(Material.NAME_TAG,role,role.equals(k.roleOf(target))?"Current role":"Click to assign"));
+        }
+        if(page>0) h.inventory.setItem(45,item(Material.ARROW,"Previous page"));
+        if((page+1)*45<roles.size()) h.inventory.setItem(53,item(Material.ARROW,"Next page"));
+        h.inventory.setItem(49,item(Material.ARROW,"Back")); p.openInventory(h.inventory);
+    }
+    private void editRole(Player p, Kingdom k, String role, int page) {
+        if(!role.equals("King") && !k.roleNames().contains(role)) { open(p,Page.ROLES,0); return; }
+        Holder h=new Holder(p,k,Page.EDIT_ROLE,page); h.role=role;
+        KingdomPermission[] permissions=KingdomPermission.values();
+        for(int row=0;row<5 && page*5+row<permissions.length;row++) {
+            KingdomPermission permission=permissions[page*5+row];
+            boolean allowed=role.equals("King") || k.permissions(role).contains(permission);
+            h.inventory.setItem(row*9+2,item(allowed?Material.LIME_CONCRETE:Material.GREEN_TERRACOTTA,"Allow",permission.label(),allowed?"Selected":"Click to allow"));
+            h.inventory.setItem(row*9+4,item(Material.PAPER,permission.label(),allowed?"Allowed":"Denied",permission==KingdomPermission.DEPOSIT_RESOURCES || permission==KingdomPermission.WITHDRAW_RESOURCES || permission==KingdomPermission.CHANGE_COLOR?"Reserved for future feature":""));
+            h.inventory.setItem(row*9+6,item(allowed?Material.RED_TERRACOTTA:Material.RED_CONCRETE,"Deny",permission.label(),allowed?"Click to deny":"Selected"));
+        }
+        if(page>0) h.inventory.setItem(45,item(Material.ARROW,"Previous page"));
+        if((page+1)*5<permissions.length) h.inventory.setItem(53,item(Material.ARROW,"Next page"));
+        h.inventory.setItem(49,item(Material.ARROW,"Back to roles",role));
+        if(king(p,k) && !role.equals("King") && !role.equals("Citizen")) {
+            h.inventory.setItem(47,item(Material.NAME_TAG,"Rename role","/kingdom role rename " + role + " | <new name>"));
+            h.inventory.setItem(51,item(Material.BARRIER,"Delete role","Members return to Citizen"));
+        }
+        p.openInventory(h.inventory);
+    }
+    private void confirmMenu(Player p, Kingdom k, String action, UUID target, String role) {
+        Holder h=new Holder(p,k,Page.CONFIRM,0); h.operation=action; h.target=target; h.role=role;
+        h.inventory.setItem(13,item(Material.PAPER,"Confirm " + action, target==null?(role==null?k.getName():role):name(target)));
+        h.inventory.setItem(11,item(Material.LIME_CONCRETE,"Confirm")); h.inventory.setItem(15,item(Material.RED_CONCRETE,"Cancel")); p.openInventory(h.inventory);
+    }
+    private boolean mayAssign(Player p, Kingdom k, UUID target, String role) {
+        if(!can(p,k,KingdomPermission.ASSIGN_ROLES) || !k.roleNames().contains(role) || !k.getMembers().contains(target) || target.equals(k.getKing())) return false;
+        if(king(p,k)) return true;
+        if(target.equals(p.getUniqueId())) return false;
+        return k.permissions(role).stream().allMatch(permission -> can(p,k,permission)) && k.permissions(k.roleOf(target)).stream().allMatch(permission -> can(p,k,permission));
+    }
+    private void handleDetail(Player p, Holder h, int slot) {
+        Kingdom k=h.kingdom;
+        boolean king=king(p,k);
+        switch(h.page) {
+            case MEMBER -> {
+                if(slot==22) open(p,Page.MEMBERS,0);
+                else if(!k.getMembers().contains(h.target) || h.target.equals(k.getKing())) return;
+                else if(slot==11) assignMenu(p,k,h.target,0);
+                else if(slot==13 && king) confirmMenu(p,k,"transfer",h.target,null);
+                else if(slot==15 && can(p,k,KingdomPermission.KICK_MEMBERS) && !h.target.equals(p.getUniqueId())) confirmMenu(p,k,"kick",h.target,null);
+            }
+            case ASSIGN -> {
+                if(slot==49) openMember(p,k,h.target);
+                else if(slot==45 && h.number>0) assignMenu(p,k,h.target,h.number-1);
+                else if(slot==53 && (h.number+1)*45<k.roleNames().size()) assignMenu(p,k,h.target,h.number+1);
+                else if(h.roleSlots.containsKey(slot)) {
+                    String role=h.roleSlots.get(slot);
+                    if(!mayAssign(p,k,h.target,role)) { message(p,"You cannot assign that role."); return; }
+                    var roles=k.copyRoles(); var assignments=k.copyAssignments();
+                    if(k.assignRole(h.target,role)) saveRoles(p,k,roles,assignments);
+                    openMember(p,k,h.target);
+                }
+            }
+            case EDIT_ROLE -> {
+                if(slot==49) open(p,Page.ROLES,0);
+                else if(slot==45 && h.number>0) editRole(p,k,h.role,h.number-1);
+                else if(slot==53 && (h.number+1)*5<KingdomPermission.values().length) editRole(p,k,h.role,h.number+1);
+                else if(king && k.roleNames().contains(h.role)) {
+                    if(slot==47 && !h.role.equals("Citizen")) { p.closeInventory(); message(p,"Use /kingdom role rename " + h.role + " | <new name>."); }
+                    else if(slot==51 && !h.role.equals("Citizen")) confirmMenu(p,k,"delete role",null,h.role);
+                    else if(slot>=0 && slot<45 && (slot%9==2 || slot%9==6) && h.number*5+slot/9<KingdomPermission.values().length) {
+                        var roles=k.copyRoles(); var assignments=k.copyAssignments();
+                        k.setPermission(h.role,KingdomPermission.values()[h.number*5+slot/9],slot%9==2);
+                        saveRoles(p,k,roles,assignments); editRole(p,k,h.role,h.number);
+                    }
+                }
+            }
+            case CONFIRM -> {
+                if(slot==15) { open(p); return; }
+                if(slot!=11) return;
+                var roles=k.copyRoles(); var assignments=k.copyAssignments();
+                switch(h.operation) {
+                    case "delete role" -> { if(king && k.deleteRole(h.role)) saveRoles(p,k,roles,assignments); open(p,Page.ROLES,0); }
+                    case "kick", "leave" -> {
+                        boolean leave=h.operation.equals("leave");
+                        if(leave ? !p.getUniqueId().equals(h.target) : !can(p,k,KingdomPermission.KICK_MEMBERS) || p.getUniqueId().equals(h.target)) return;
+                        if(!leave && !king && (!k.getMembers().contains(h.target) || h.target.equals(k.getKing()) || !k.permissions(k.roleOf(h.target)).stream().allMatch(permission -> can(p,k,permission)))) return;
+                        if(!manager.removeMember(k,h.target)) return;
+                        if(!plugin.saveKingdoms()) { k.getMembers().add(h.target); k.restoreRoles(roles,assignments); message(p,"Could not save membership."); return; }
+                        plugin.refreshKingdomDisplay(); Player target=Bukkit.getPlayer(h.target);
+                        if(target!=null) { target.closeInventory(); message(target,leave?"You left the kingdom.":"You were removed from the kingdom."); }
+                        if(!leave) open(p,Page.MEMBERS,0);
+                    }
+                    case "transfer" -> {
+                        if(!king || !k.transferKing(h.target)) return;
+                        if(!plugin.saveKingdoms()) { k.transferKing(p.getUniqueId()); k.restoreRoles(roles,assignments); message(p,"Could not save transfer."); return; }
+                        unclaimAllConfirmations.remove(p.getUniqueId()); message(p,"Kingship transferred."); open(p);
+                    }
+                    case "disband" -> {
+                        if(!king || !plugin.kingdomUpkeep.tick()) return;
+                        if(!manager.disband(k)) return;
+                        if(!plugin.saveKingdoms()) { manager.restore(k); message(p,"Could not save disbanding."); return; }
+                        invites.values().removeIf(value -> value==k); unclaimAllConfirmations.remove(p.getUniqueId());
+                        plugin.refreshKingdomDisplay(); p.closeInventory(); message(p,"Kingdom disbanded.");
+                    }
+                }
+            }
+            default -> { }
+        }
+    }
+    private void roleCommand(Player p, Kingdom k, String[] args) {
+        if(!king(p,k)) { message(p,"Only the King can edit roles."); return; }
+        if(args.length<3) { message(p,"Use /kingdom role create <name> or /kingdom role rename <old> | <new>."); return; }
+        String input=String.join(" ",Arrays.copyOfRange(args,2,args.length)).strip();
+        var roles=k.copyRoles(); var assignments=k.copyAssignments();
+        boolean changed=false;
+        if(args[1].equalsIgnoreCase("create")) changed=k.createRole(input);
+        else if(args[1].equalsIgnoreCase("rename")) {
+            String[] parts=input.split("\\|",2);
+            if(parts.length==2) changed=k.renameRole(parts[0].strip(),parts[1].strip());
+        }
+        if(!changed) { message(p,"Invalid or duplicate role name. Use 1-24 letters, numbers, spaces, underscores or hyphens."); return; }
+        saveRoles(p,k,roles,assignments); open(p,Page.ROLES,0);
+    }
+    private final Set<UUID> borderViewers=new HashSet<>();
+    private void showBorders(Player p) {
+        if(!borderViewers.add(p.getUniqueId())) { message(p,"Borders are already visible."); return; }
+        message(p,"Showing nearby kingdom borders for 15 seconds.");
+        new BukkitRunnable() {
+            int remaining=30;
+            public void run() {
+                if(!p.isOnline() || remaining--<=0) { borderViewers.remove(p.getUniqueId()); cancel(); return; }
+                Location loc=p.getLocation(); World w=p.getWorld();
+                int cx=loc.getBlockX()>>4, cz=loc.getBlockZ()>>4;
+                String world=w.getName();
+                for(int x=cx-2;x<=cx+2;x++) for(int z=cz-2;z<=cz+2;z++) {
+                    Kingdom owner=manager.getKingdomAtChunk(world,x,z);
+                    if(owner==null) continue;
+                    for(int side=0;side<4;side++) {
+                        int dx=side==0?-1:side==1?1:0, dz=side==2?-1:side==3?1:0;
+                        if(manager.getKingdomAtChunk(world,x+dx,z+dz)==owner) continue;
+                        for(int i=0;i<=16;i+=2) {
+                            double px=x*16+(dx<0?0:dx>0?16:i), pz=z*16+(dz<0?0:dz>0?16:i);
+                            if(Math.abs(px-loc.getX())>40 || Math.abs(pz-loc.getZ())>40) continue;
+                            p.spawnParticle(Particle.END_ROD,px,loc.getY()+0.5,pz,1,0,0,0,0);
+                        }
+                    }
+                }
+            }
+        }.runTaskTimer(plugin,0L,10L);
     }
 }

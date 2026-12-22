@@ -9,9 +9,11 @@ import org.bukkit.event.block.BlockPlaceEvent;
 public class KingdomProtectionListener implements Listener {
 
     private final KingdomManager kingdomManager;
+    private final KingdomUpkeep upkeep;
 
-    public KingdomProtectionListener(KingdomManager kingdomManager) {
+    public KingdomProtectionListener(KingdomManager kingdomManager, KingdomUpkeep upkeep) {
         this.kingdomManager = kingdomManager;
+        this.upkeep = upkeep;
     }
 
     @EventHandler
@@ -24,11 +26,11 @@ public class KingdomProtectionListener implements Listener {
                 chunk.getZ()
         );
 
-        if (kingdom == null) {
+        if (kingdom == null || !upkeep.protectedLand(kingdom)) {
             return;
         }
 
-        if (!kingdom.getMembers().contains(event.getPlayer().getUniqueId())) {
+        if (!kingdom.hasPermission(event.getPlayer().getUniqueId(), KingdomPermission.BREAK_BLOCKS)) {
             event.setCancelled(true);
         }
     }
@@ -43,11 +45,11 @@ public class KingdomProtectionListener implements Listener {
                 chunk.getZ()
         );
 
-        if (kingdom == null) {
+        if (kingdom == null || !upkeep.protectedLand(kingdom)) {
             return;
         }
 
-        if (!kingdom.getMembers().contains(event.getPlayer().getUniqueId())) {
+        if (!kingdom.hasPermission(event.getPlayer().getUniqueId(), KingdomPermission.PLACE_BLOCKS)) {
             event.setCancelled(true);
         }
     }

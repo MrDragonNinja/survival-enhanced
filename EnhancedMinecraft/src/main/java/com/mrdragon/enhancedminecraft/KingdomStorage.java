@@ -26,9 +26,26 @@ final class KingdomStorage {
             Kingdom kingdom = manager.createKingdom(section.getString("name"), king);
             if (kingdom == null) throw new IllegalArgumentException("Duplicate king " + key);
             kingdom.setTag(section.getString("tag"));
+            for(int i=0;i<3;i++) {
+                kingdom.treasury.balance[i]=Math.max(0,section.getLong("treasury.balance."+i));
+                kingdom.treasury.debt[i]=Math.max(0,section.getDouble("treasury.debt."+i));
+                kingdom.treasury.accrued[i]=Math.max(0,section.getDouble("treasury.accrued."+i));
+            }
+            kingdom.treasury.elapsed=Math.max(0,section.getDouble("treasury.elapsed"));
+            kingdom.treasury.overdue=Math.max(0,section.getDouble("treasury.overdue"));
             for (String member : section.getStringList("members")) {
                 UUID id = UUID.fromString(member);
                 if (!id.equals(king) && !manager.addMember(kingdom, id)) throw new IllegalArgumentException("Duplicate member " + member);
+            }
+            for (Map<?, ?> row : section.getMapList("roles")) {
+                String role = (String) row.get("name");
+                if (!"Citizen".equals(role) && !kingdom.createRole(role)) throw new IllegalArgumentException("Invalid role " + role);
+                if (!(row.get("permissions") instanceof java.util.List<?> values)) throw new IllegalArgumentException("Invalid permissions");
+                for (KingdomPermission permission : KingdomPermission.values()) kingdom.setPermission(role, permission, values.contains(permission.name()));
+            }
+            ConfigurationSection assignments = section.getConfigurationSection("assignments");
+            if (assignments != null) for (String member : assignments.getKeys(false)) {
+                if (!kingdom.assignRole(UUID.fromString(member), assignments.getString(member))) throw new IllegalArgumentException("Invalid role assignment");
             }
             for (Map<?, ?> claim : section.getMapList("claims")) {
                 if (!(claim.get("world") instanceof String world) || !(claim.get("x") instanceof Integer x) || !(claim.get("z") instanceof Integer z) || manager.getKingdomAtChunk(world,x,z) != null) throw new IllegalArgumentException("Invalid claim");
@@ -44,7 +61,19 @@ final class KingdomStorage {
             ConfigurationSection section = root.createSection(kingdom.getKing().toString());
             section.set("name", kingdom.getName());
             section.set("tag", kingdom.getTag());
+            for(int i=0;i<3;i++) {
+                section.set("treasury.balance."+i,kingdom.treasury.balance[i]);
+                section.set("treasury.debt."+i,kingdom.treasury.debt[i]);
+                section.set("treasury.accrued."+i,kingdom.treasury.accrued[i]);
+            }
+            section.set("treasury.elapsed",kingdom.treasury.elapsed);
+            section.set("treasury.overdue",kingdom.treasury.overdue);
             section.set("members", kingdom.getMembers().stream().map(UUID::toString).toList());
+            var roles = new ArrayList<Map<String,Object>>();
+            for (String role : kingdom.roleNames()) roles.add(Map.of("name",role,"permissions",kingdom.permissions(role).stream().map(Enum::name).sorted().toList()));
+            section.set("roles", roles);
+            var assignments = section.createSection("assignments");
+            kingdom.copyAssignments().forEach((id, role) -> assignments.set(id.toString(), role));
             var claims = new ArrayList<Map<String,Object>>();
             for (KingdomClaim claim : kingdom.getClaims()) claims.add(Map.of("world",claim.getWorld(),"x",claim.getX(),"z",claim.getZ()));
             section.set("claims",claims);
