@@ -59,6 +59,23 @@ public class PlayerListener implements Listener {
             Map.entry(Material.NETHER_GOLD_ORE, Material.GOLD_NUGGET)
     );
 
+    static boolean isOre(Material material) {
+        return ORE_DROPS.containsKey(material) || material == Material.ANCIENT_DEBRIS;
+    }
+
+    @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
+    public void onPickaxeDamage(org.bukkit.event.player.PlayerItemDamageEvent event) {
+        if (!event.getItem().getType().name().endsWith("_PICKAXE")) return;
+        double chance = statManager.getBonus(event.getPlayer(), Stat.PICKAXE_DURABILITY);
+        if (chance <= 0) return;
+        int remaining = event.getDamage();
+        for (int i = 0; i < event.getDamage(); i++) {
+            if (ThreadLocalRandom.current().nextDouble() < chance) remaining--;
+        }
+        if (remaining == 0) event.setCancelled(true);
+        else event.setDamage(remaining);
+    }
+
     @EventHandler
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
@@ -103,7 +120,7 @@ public class PlayerListener implements Listener {
             default -> 0;
         };
 
-        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems()) {
+        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems() && profile.level < PlayerProfile.MAX_LEVEL) {
             double adjusted = earnedXP * (1 + statManager.getBonus(player, Stat.XP_GAIN));
             earnedXP = (int) Math.floor(adjusted);
             if (Math.random() < adjusted - earnedXP) earnedXP++;

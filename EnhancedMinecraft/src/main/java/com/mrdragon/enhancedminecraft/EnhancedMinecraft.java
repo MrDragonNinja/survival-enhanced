@@ -30,6 +30,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private TraitMenu traitMenu;
     boolean dataLoadedSuccessfully = false;
     private KingdomManager kingdomManager;
+    private MinerMinecartSpeed minerMinecartSpeed;
     private KingdomMenu kingdomMenu;
     KingdomUpkeep kingdomUpkeep;
     private KingdomStorage kingdomStorage;
@@ -83,6 +84,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
         minerSkillTree.setBackAction(this, characterMenu::open);
         getServer().getPluginManager().registerEvents(characterMenu, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
+        minerMinecartSpeed = new MinerMinecartSpeed(statManager);
+        getServer().getScheduler().runTaskTimer(this, minerMinecartSpeed::tick, 1L, 1L);
+        getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(statManager::refreshOreSpeed), 1L, 1L);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
         getServer().getPluginManager().registerEvents(new CropGrowthListener(), this);
 
@@ -265,6 +269,20 @@ public final class EnhancedMinecraft extends JavaPlugin {
                     savedProfile.skills.put(skillID, skillSection.getInt(skillID));
                 }
             }
+            if (savedProfession == Profession.MINER) {
+                int refund = Math.min(5, savedProfile.getSkillLevel("mining_speed")) + Math.min(5, savedProfile.getSkillLevel("mining_fortune"));
+                savedProfile.skills.remove("mining_speed");
+                savedProfile.skills.remove("mining_fortune");
+                refund += MinerSkills.refundObsoleteSkills(savedProfile);
+                refund += MinerSkills.refundConflictingSpecializations(savedProfile);
+                savedProfile.skillToken = (int) Math.min(Math.max(0, savedProfile.level - 1 - MinerSkills.ALL.stream().mapToInt(skill -> skill.cost * Math.min(skill.maxLevel, savedProfile.getSkillLevel(skill.id))).sum()), (long) savedProfile.skillToken + refund);
+            }
+            if (savedProfile.level >= PlayerProfile.MAX_LEVEL) savedProfile.xp = 0;
+            else {
+                int carriedXP = savedProfile.xp;
+                savedProfile.xp = 0;
+                savedProfile.addXP(carriedXP);
+            }
             String confirmedPath = playerID + ".traitsConfirmed";
             String traitsPath = playerID + ".traits";
             if (players.contains(confirmedPath) || players.contains(traitsPath)) {
@@ -326,9 +344,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
                     "<gold>-----Profession Statistics-----\n"
                             + "<gray>Profession: <aqua>" + profile.profession
                             + "\n<gray>Level: <green>" + profile.level
-                            + "\n<gray>XP: <yellow>" + profile.xp + "/" + profile.calculateRequiredXP()
+                            + "\n<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())
                             + "\n<gray>Skill tokens: <white>" + profile.skillToken
                             + "\n<gray>Mining speed bonus: <green>" + formatPercent(statManager.getBonus(player, Stat.MINING_SPEED))
+                            + "\n<gray>Ore mining speed: <green>" + formatPercent(statManager.getBonus(player, Stat.ORE_MINING_SPEED))
+                            + "\n<gray>Pickaxe durability saving: <green>" + formatPercent(statManager.getBonus(player, Stat.PICKAXE_DURABILITY))
                             + "\n<gray>Mining fortune: <green>" + formatPercent(statManager.getBonus(player, Stat.MINING_FORTUNE))
             ));
         } else if (args.length == 1 && args[0].equalsIgnoreCase("skills")) {
@@ -434,6 +454,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (minerMinecartSpeed != null) minerMinecartSpeed.shutdown();
         if (hellraiser != null) hellraiser.shutdown();
         if (kingdomUpkeep != null) kingdomUpkeep.tick();
         if (statManager != null) {

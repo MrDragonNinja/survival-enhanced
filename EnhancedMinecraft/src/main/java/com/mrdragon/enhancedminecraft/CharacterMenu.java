@@ -71,13 +71,16 @@ public final class CharacterMenu implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(text("<gray>Profession: <aqua>" + profile.profession));
         lore.add(text("<gray>Level: <green>" + profile.level));
-        lore.add(text("<gray>XP: <yellow>" + profile.xp + "/" + profile.calculateRequiredXP()));
+        lore.add(text("<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())));
         lore.add(text("<gray>Skill tokens: <white>" + profile.skillToken));
         lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
         lore.add(Component.empty());
         lore.add(text("<gray>Mining speed bonus: <green>" + percent(player, Stat.MINING_SPEED)));
         lore.add(text("<gray>XP gain bonus: <green>" + percent(player, Stat.XP_GAIN)));
-        lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
+        lore.add(text("<gray>Ore mining speed: <green>" + percent(player, Stat.ORE_MINING_SPEED)));
+        lore.add(text("<gray>Pickaxe durability saving: <green>" + percent(player, Stat.PICKAXE_DURABILITY)));
+        if (stats.getBonus(player, Stat.MINING_FORTUNE) > 0) lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
+        if (stats.getBonus(player, Stat.MINECART_SPEED) > 0) lore.add(text("<gray>Minecart speed: <green>" + percent(player, Stat.MINECART_SPEED)));
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;
@@ -88,7 +91,8 @@ public final class CharacterMenu implements Listener {
         inv.setItem(HEAD, head(player, holder.profile));
         if (holder.details) {
             inv.setItem(29, item(Material.IRON_PICKAXE, "<gold>Mining Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MINING_SPEED)));
-            inv.setItem(33, item(Material.EMERALD, "<gold>Mining Fortune", "<gray>Extra ore chance: <white>" + percent(player, Stat.MINING_FORTUNE)));
+            inv.setItem(33, item(Material.REDSTONE, "<gold>Ore Mining Speed", "<gray>Ore-only bonus: <white>" + percent(player, Stat.ORE_MINING_SPEED)));
+            inv.setItem(31, item(Material.EMERALD, "<gold>Pickaxe Durability", "<gray>Chance to save durability: <white>" + percent(player, Stat.PICKAXE_DURABILITY)));
             inv.setItem(38, item(Material.FEATHER, "<gold>Movement Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MOVEMENT_SPEED)));
             inv.setItem(40, item(Material.IRON_SWORD, "<gold>Attack Damage", "<gray>Plugin bonus: <white>" + percent(player, Stat.ATTACK_DAMAGE)));
             inv.setItem(42, item(Material.GOLDEN_APPLE, "<gold>Maximum Health", "<gray>Bonus hearts: <white>" + stats.getBonus(player, Stat.MAX_HEALTH) / 2));

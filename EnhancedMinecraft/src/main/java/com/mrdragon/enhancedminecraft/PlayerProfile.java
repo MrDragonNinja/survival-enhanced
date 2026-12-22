@@ -4,6 +4,7 @@ package com.mrdragon.enhancedminecraft;
 import java.util.HashMap;
 
 public class PlayerProfile {
+    public static final int MAX_LEVEL = 20;
     Profession profession;
     int level;
     int xp;
@@ -15,18 +16,20 @@ public class PlayerProfile {
 
     public PlayerProfile(Profession selectedProfile, int startingLevel) {
         profession = selectedProfile;
-        level = startingLevel;
+        level = Math.max(1, Math.min(MAX_LEVEL, startingLevel));
         xp = 0;
         skillToken = 0;
     }
 
     public void addXP(int amount) {
-        xp += amount;
-        while (xp >= calculateRequiredXP()) {
+        if (amount <= 0 || level >= MAX_LEVEL) return;
+        xp = (int) Math.min(Integer.MAX_VALUE, (long) xp + amount);
+        while (level < MAX_LEVEL && xp >= calculateRequiredXP()) {
             xp -= calculateRequiredXP();
             level ++;
             skillToken ++;
         }
+        if (level >= MAX_LEVEL) xp = 0;
     }
 
     public int getSkillLevel(String skillID) {
@@ -42,7 +45,8 @@ public class PlayerProfile {
         int currentLevel = getSkillLevel(skill.id);
 
         if (skill.cost > skillToken || currentLevel >= skill.maxLevel
-                || !skill.meetsPrerequisite(this)) {
+                || !skill.meetsPrerequisite(this)
+                || (profession == Profession.MINER && !MinerSkills.specializationAllowed(this, skill))) {
             return false;
         }
         skillToken -= skill.cost;
@@ -51,7 +55,7 @@ public class PlayerProfile {
     }
 
     public int calculateRequiredXP() {
-        return (level * level) * 100;
+        return level >= MAX_LEVEL ? 0 : 100 + (level - 1) * 50;
     }
 }
 

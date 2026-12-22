@@ -19,7 +19,7 @@ public class Skill {
 
     public Skill(String id, String name, String description, int maxLevel, int cost,
                  Material icon, Stat stat, double bonusPerLevel, Skill prerequisite) {
-        if (maxLevel < 1 || cost < 1 || !Double.isFinite(bonusPerLevel)) {
+        if (maxLevel < 1 || cost < 0 || !Double.isFinite(bonusPerLevel)) {
             throw new IllegalArgumentException("Invalid skill definition: " + id);
         }
         this.id = id;
@@ -35,6 +35,6 @@ public class Skill {
 
     public boolean meetsPrerequisite(PlayerProfile profile) {
         return prerequisite == null
-                || profile.getSkillLevel(prerequisite.id) >= prerequisite.maxLevel;
+                || profile.getSkillLevel(prerequisite.id) >= 1;
     }
 }

@@ -49,8 +49,8 @@ public final class StatManager {
             }
         }
         return switch (stat) {
-            case MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
-            case MINING_FORTUNE -> Math.max(0.0, Math.min(1.0, total));
+            case MINING_SPEED, ORE_MINING_SPEED, MINECART_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
+            case MINING_FORTUNE, PICKAXE_DURABILITY -> Math.max(0.0, Math.min(1.0, total));
             case MAX_HEALTH -> Math.max(-18, total);
         };
     }
@@ -105,19 +105,34 @@ public final class StatManager {
         apply(player, Stat.MOVEMENT_SPEED, Attribute.MOVEMENT_SPEED);
         apply(player, Stat.ATTACK_DAMAGE, Attribute.ATTACK_DAMAGE);
         apply(player, Stat.MAX_HEALTH, Attribute.MAX_HEALTH);
+        refreshOreSpeed(player);
         clampHealth(player);
     }
 
+    public void refreshOreSpeed(Player player) {
+        double bonus = getBonus(player, Stat.ORE_MINING_SPEED);
+        if (bonus > 0 && player.getInventory().getItemInMainHand().getType().name().endsWith("_PICKAXE")) {
+            AttributeInstance reach = player.getAttribute(Attribute.BLOCK_INTERACTION_RANGE);
+            int distance = (int) Math.ceil(reach == null ? 5 : reach.getValue());
+            org.bukkit.block.Block target = player.getTargetBlockExact(Math.max(1, Math.min(64, distance)));
+            if (target == null || !PlayerListener.isOre(target.getType())) bonus = 0;
+        } else bonus = 0;
+        applyBonus(player, Stat.ORE_MINING_SPEED, Attribute.BLOCK_BREAK_SPEED, bonus);
+    }
+
     private void apply(Player player, Stat stat, Attribute type) {
+        applyBonus(player, stat, type, getBonus(player, stat));
+    }
+
+    private void applyBonus(Player player, Stat stat, Attribute type, double bonus) {
         AttributeInstance attribute = player.getAttribute(type);
         if (attribute == null) return;
-        double bonus = getBonus(player, stat);
         NamespacedKey key = keys.get(stat);
         AttributeModifier existing = attribute.getModifier(key);
         if (existing != null && Double.compare(existing.getAmount(), bonus) == 0) return;
         if (existing != null) attribute.removeModifier(existing);
         if (bonus != 0) attribute.addTransientModifier(new AttributeModifier(key, bonus,
-                stat == Stat.MAX_HEALTH ? AttributeModifier.Operation.ADD_NUMBER : AttributeModifier.Operation.MULTIPLY_SCALAR_1));
+                stat == Stat.MAX_HEALTH ? AttributeModifier.Operation.ADD_NUMBER : (stat == Stat.MINING_SPEED || stat == Stat.ORE_MINING_SPEED ? AttributeModifier.Operation.ADD_SCALAR : AttributeModifier.Operation.MULTIPLY_SCALAR_1)));
     }
 
     private void clampHealth(Player player) {
@@ -132,6 +147,7 @@ public final class StatManager {
 
     public void clearAppliedModifiers(Player player) {
         clear(player, Stat.MINING_SPEED, Attribute.BLOCK_BREAK_SPEED);
+        clear(player, Stat.ORE_MINING_SPEED, Attribute.BLOCK_BREAK_SPEED);
         clear(player, Stat.MOVEMENT_SPEED, Attribute.MOVEMENT_SPEED);
         clear(player, Stat.ATTACK_DAMAGE, Attribute.ATTACK_DAMAGE);
         clear(player, Stat.MAX_HEALTH, Attribute.MAX_HEALTH);
