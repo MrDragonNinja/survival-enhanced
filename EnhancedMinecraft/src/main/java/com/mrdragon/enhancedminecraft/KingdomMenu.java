@@ -33,7 +33,7 @@ public final class KingdomMenu implements Listener {
     private final Set<UUID> mapEnabled = new HashSet<>();
     private record UnclaimConfirmation(Kingdom kingdom, long expiry) {}
     private final Map<UUID, UnclaimConfirmation> unclaimAllConfirmations = new HashMap<>();
-    private enum Page { MAIN, MEMBERS, TERRITORY, TERRITORY_MAP, MANAGEMENT, TREASURY, ROLES, MEMBER, ASSIGN, EDIT_ROLE, CONFIRM }
+    private enum Page { MAIN, MEMBERS, TERRITORY, TERRITORY_MAP, MANAGEMENT, TREASURY, ROLES, MEMBER, ASSIGN, EDIT_ROLE, CONFIRM, COLORS, ACTIVITY }
 
     private static final class Holder implements InventoryHolder {
         final UUID viewer;
@@ -51,8 +51,8 @@ public final class KingdomMenu implements Listener {
             this.kingdom = kingdom;
             this.page = page;
             this.number = number;
-            int size = page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE ? 54 : 27;
-            inventory = Bukkit.createInventory(this, size, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT).replace('_', ' ')));
+            int size = page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE || page == Page.ACTIVITY || page == Page.COLORS ? 54 : 27;
+            inventory = Bukkit.createInventory(this, size, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT).replace('_', ' '), kingdom.textColor()));
         }
         public Inventory getInventory() { return inventory; }
     }
@@ -70,9 +70,18 @@ public final class KingdomMenu implements Listener {
 
     private boolean king(Player player, Kingdom kingdom) { return kingdom != null && kingdom.getKing().equals(player.getUniqueId()); }
     private boolean can(Player p, Kingdom k, KingdomPermission permission) { return k != null && k.hasPermission(p.getUniqueId(), permission); }
-    private boolean manage(Player p, Kingdom k) { return king(p,k) || can(p,k,KingdomPermission.CHANGE_NAME) || can(p,k,KingdomPermission.CHANGE_TAG); }
-    private boolean saveRoles(Player p, Kingdom k, Map<String,EnumSet<KingdomPermission>> roles, Map<UUID,String> assignments) {
+    private boolean manage(Player p, Kingdom k) { return king(p,k) || can(p,k,KingdomPermission.CHANGE_NAME) || can(p,k,KingdomPermission.CHANGE_TAG) || can(p,k,KingdomPermission.CHANGE_COLOR); }
+    private boolean saveLogged(Kingdom k, String action) {
+        var before = k.activity();
+        k.log(action);
         if (plugin.saveKingdoms()) return true;
+        k.restoreActivity(before);
+        return false;
+    }
+    private static final String[] COLORS = {"black","dark_blue","dark_green","dark_aqua","dark_red","dark_purple","gold","gray","dark_gray","blue","green","aqua","red","light_purple","yellow","white"};
+    private static final Material[] SWATCHES = {Material.BLACK_WOOL,Material.BLUE_WOOL,Material.GREEN_WOOL,Material.CYAN_WOOL,Material.RED_WOOL,Material.PURPLE_WOOL,Material.ORANGE_WOOL,Material.LIGHT_GRAY_WOOL,Material.GRAY_WOOL,Material.LIGHT_BLUE_WOOL,Material.LIME_WOOL,Material.CYAN_WOOL,Material.RED_WOOL,Material.MAGENTA_WOOL,Material.YELLOW_WOOL,Material.WHITE_WOOL};
+    private boolean saveRoles(Player p, Kingdom k, Map<String,EnumSet<KingdomPermission>> roles, Map<UUID,String> assignments, String action) {
+        if (saveLogged(k,p.getName()+" " + action)) return true;
         k.restoreRoles(roles, assignments); message(p,"Could not save role changes."); return false;
     }
     private String format(double value) { return String.format(Locale.ROOT,"%.2f",value); }
@@ -102,6 +111,8 @@ public final class KingdomMenu implements Listener {
         if (kingdom == null) { message(player,"Create a kingdom with /kingdom create or accept an invitation."); return; }
         boolean king = king(player,kingdom);
         if (page == Page.MANAGEMENT && !manage(player,kingdom)) { message(player,"You do not have management permissions."); return; }
+        if (page == Page.COLORS && !can(player,kingdom,KingdomPermission.CHANGE_COLOR)) return;
+        if (page == Page.ACTIVITY && !can(player,kingdom,KingdomPermission.VIEW_ACTIVITY_LOG)) return;
         Holder holder = new Holder(player,kingdom,page,number);
         Inventory inv = holder.inventory;
         switch (page) {
@@ -111,7 +122,8 @@ public final class KingdomMenu implements Listener {
                 inv.setItem(12,item(Material.MAP,"Territory","View claimed land"));
                 inv.setItem(14,item(Material.GOLD_INGOT,"Treasury","View reserves, deposit and withdraw resources"));
                 inv.setItem(16,item(Material.BOOK,"Roles","View current roles"));
-                inv.setItem(22,manage(player,kingdom)?item(Material.REDSTONE,"Kingdom Management","Rename or change tag"):item(Material.BARRIER,"Kingdom Management","Permission required"));
+                inv.setItem(24,item(can(player,kingdom,KingdomPermission.VIEW_ACTIVITY_LOG)?Material.WRITABLE_BOOK:Material.BARRIER,"Activity Log","Recent kingdom actions"));
+                inv.setItem(22,manage(player,kingdom)?item(Material.REDSTONE,"Kingdom Management","Rename, change tag or color"):item(Material.BARRIER,"Kingdom Management","Permission required"));
             }
             case MEMBERS -> {
                 List<UUID> members = new ArrayList<>(kingdom.getMembers());
@@ -145,7 +157,31 @@ public final class KingdomMenu implements Listener {
                 inv.setItem(49,item(Material.ARROW,"Back"));
                 inv.setItem(53,item(Material.COMPASS,"Chat map",mapEnabled.contains(player.getUniqueId())?"Enabled":"Disabled","Click to toggle"));
             }
+            case COLORS -> {
+                for (int i=0;i<COLORS.length;i++) {
+                    ItemStack swatch=item(SWATCHES[i],COLORS[i].replace('_',' '),COLORS[i].equals(kingdom.getColor())?"Selected":"Click to select");
+                    ItemMeta meta=swatch.getItemMeta();
+                    meta.displayName(Component.text(COLORS[i].replace('_',' '),NamedTextColor.NAMES.value(COLORS[i])).decoration(TextDecoration.ITALIC,false));
+                    swatch.setItemMeta(meta);
+                    inv.setItem(i,swatch);
+                }
+                inv.setItem(49,item(Material.ARROW,"Back"));
+            }
+            case ACTIVITY -> {
+                List<String> entries=new ArrayList<>(kingdom.activity());
+                Collections.reverse(entries);
+                for(int i=number*45;i<Math.min(entries.size(),number*45+45);i++) {
+                    String entry=entries.get(i);
+                    int separator=entry.indexOf(" | ");
+                    inv.setItem(i%45,item(Material.PAPER,separator<0?entry:entry.substring(separator+3),separator<0?"":entry.substring(0,separator)));
+                }
+                if(entries.isEmpty()) inv.setItem(22,item(Material.PAPER,"No activity recorded yet"));
+                if(number>0) inv.setItem(45,item(Material.ARROW,"Previous page"));
+                if((number+1)*45<entries.size()) inv.setItem(53,item(Material.ARROW,"Next page"));
+                inv.setItem(49,item(Material.ARROW,"Back"));
+            }
             case MANAGEMENT -> {
+                inv.setItem(20,item(can(player,kingdom,KingdomPermission.CHANGE_COLOR)?Material.WHITE_WOOL:Material.BARRIER,"Kingdom color","Current: "+kingdom.getColor()));
                 inv.setItem(11,item(Material.NAME_TAG,"Rename kingdom","Click for command instructions"));
                 inv.setItem(13,item(Material.PAPER,"Change tag","Click for command instructions"));
                 inv.setItem(15,item(Material.BARRIER,"Remove tag"));
@@ -187,6 +223,7 @@ public final class KingdomMenu implements Listener {
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player) || (event.getClick()!=ClickType.LEFT && !(holder.page==Page.TREASURY && (event.getClick()==ClickType.RIGHT || event.getClick()==ClickType.SHIFT_LEFT))) || !holder.viewer.equals(player.getUniqueId()) || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
         int slot=event.getRawSlot();
+        if (slot<0 || slot>=holder.inventory.getSize()) return;
         ClickType click=event.getClick();
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!player.isOnline() || player.getOpenInventory().getTopInventory().getHolder()!=holder || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
@@ -199,6 +236,7 @@ public final class KingdomMenu implements Listener {
                         case 14 -> open(player,Page.TREASURY,0);
                         case 16 -> open(player,Page.ROLES,0);
                         case 22 -> open(player,Page.MANAGEMENT,0);
+                        case 24 -> open(player,Page.ACTIVITY,0);
                     }
                 }
                 case MEMBERS -> {
@@ -220,8 +258,26 @@ public final class KingdomMenu implements Listener {
                     if(slot==49) open(player,Page.TERRITORY,0);
                     else if(slot==53) { toggleMap(player); open(player,Page.TERRITORY_MAP,0); }
                 }
+                case COLORS -> {
+                    if(slot==49) open(player,Page.MANAGEMENT,0);
+                    else if(slot>=0 && slot<COLORS.length && can(player,holder.kingdom,KingdomPermission.CHANGE_COLOR)) {
+                        Kingdom k=holder.kingdom;
+                        String old=k.getColor();
+                        k.setColor(COLORS[slot]);
+                        if(!saveLogged(k,player.getName()+" changed color to "+COLORS[slot])) { k.setColor(old); message(player,"Could not save color."); }
+                        else plugin.refreshKingdomDisplay();
+                        open(player,Page.COLORS,0);
+                    }
+                }
+                case ACTIVITY -> {
+                    if(!can(player,holder.kingdom,KingdomPermission.VIEW_ACTIVITY_LOG)) { player.closeInventory(); return; }
+                    if(slot==49) open(player);
+                    else if(slot==45 && holder.number>0) open(player,Page.ACTIVITY,holder.number-1);
+                    else if(slot==53 && (holder.number+1)*45<holder.kingdom.activity().size()) open(player,Page.ACTIVITY,holder.number+1);
+                }
                 case MANAGEMENT -> {
-                    if(slot==22) open(player);
+                    if(slot==20) open(player,Page.COLORS,0);
+                    else if(slot==22) open(player);
                     else if(can(player,holder.kingdom,KingdomPermission.CHANGE_NAME) && slot==11) { player.closeInventory(); message(player,"Use /kingdom rename <name> (spaces allowed, max 32 characters)."); }
                     else if(can(player,holder.kingdom,KingdomPermission.CHANGE_TAG) && slot==13) { player.closeInventory(); message(player,"Use /kingdom tag <tag> (1-5 letters or digits)."); }
                     else if(can(player,holder.kingdom,KingdomPermission.CHANGE_TAG) && slot==15) { setTag(player,null); open(player,Page.MANAGEMENT,0); }
@@ -329,7 +385,7 @@ public final class KingdomMenu implements Listener {
         if (!plugin.kingdomUpkeep.tick()) { message(player,"Could not save upkeep."); return; }
         Set<KingdomClaim> before = new HashSet<>(kingdom.getClaims());
         int removed = manager.unclaimAll(kingdom);
-        if (!plugin.saveKingdoms()) {
+        if (!saveLogged(kingdom,player.getName()+" abandoned all "+removed+" claims")) {
             kingdom.getClaims().addAll(before);
             message(player,"Could not save the territory change.");
             return;
@@ -348,7 +404,7 @@ public final class KingdomMenu implements Listener {
         Player player = event.getPlayer();
         Kingdom previous = manager.getKingdomAtChunk(from.getWorld().getName(),from.getX(),from.getZ());
         Kingdom next = manager.getKingdomAtChunk(to.getWorld().getName(),to.getX(),to.getZ());
-        if(previous != next) player.sendActionBar(Component.text(next==null?"Wilderness":"Entering " + next.getName(),next==null?NamedTextColor.GRAY:NamedTextColor.GOLD));
+        if(previous != next) player.sendActionBar(Component.text(next==null?"Wilderness":"Entering " + next.getName(),next==null?NamedTextColor.GRAY:next.textColor()));
         if(mapEnabled.contains(player.getUniqueId())) sendChatMap(player, to);
     }
 
@@ -368,7 +424,7 @@ public final class KingdomMenu implements Listener {
         Set<KingdomClaim> before=new HashSet<>(kingdom.getClaims());
         boolean success=remove?manager.unclaimChunk(kingdom,world,x,z):manager.claimChunk(kingdom,world,x,z);
         if(!success) { message(player,remove?"Cannot unclaim: not yours, final claim, or territory would split.":"Cannot claim: already owned or not adjacent to your territory."); return; }
-        if(!plugin.saveKingdoms()) { kingdom.getClaims().clear(); kingdom.getClaims().addAll(before); message(player,"Could not save the claim change."); return; }
+        if(!saveLogged(kingdom,player.getName()+(remove?" unclaimed ":" claimed ")+world+" ("+x+", "+z+")")) { kingdom.getClaims().clear(); kingdom.getClaims().addAll(before); message(player,"Could not save the claim change."); return; }
         message(player,(remove?"Unclaimed":"Claimed")+" chunk "+x+", "+z+".");
         if (mapEnabled.contains(player.getUniqueId())) sendChatMap(player);
     }
@@ -377,7 +433,7 @@ public final class KingdomMenu implements Listener {
         if(!can(player,kingdom,KingdomPermission.CHANGE_TAG)) { message(player,"You do not have permission to change the tag."); return; }
         String previous=kingdom.getTag();
         kingdom.setTag(tag);
-        if(!plugin.saveKingdoms()) { kingdom.setTag(previous); message(player,"Could not save tag."); return; }
+        if(!saveLogged(kingdom,player.getName()+" changed tag to "+(tag==null?"none":tag))) { kingdom.setTag(previous); message(player,"Could not save tag."); return; }
         plugin.refreshKingdomDisplay();
         message(player,tag==null?"Tag removed.":"Tag changed to ["+tag+"].");
     }
@@ -390,7 +446,7 @@ public final class KingdomMenu implements Listener {
                 if(args.length!=1) { message(player,"Use /kingdom create."); return; }
                 if(kingdom!=null) { message(player,"You are already in a kingdom!"); return; }
                 Kingdom created=manager.createKingdom(player.getName()+"'s Kingdom",player.getUniqueId());
-                if(!plugin.saveKingdoms()) { manager.removeEmptyKingdom(created); message(player,"Could not save kingdom."); return; }
+                if(!saveLogged(created,player.getName()+" founded the kingdom")) { manager.removeEmptyKingdom(created); message(player,"Could not save kingdom."); return; }
                 message(player,"Kingdom created: "+created.getName());
                 open(player);
             }
@@ -418,7 +474,7 @@ public final class KingdomMenu implements Listener {
                 if(name.isEmpty() || name.length()>32 || name.chars().anyMatch(Character::isISOControl)) { message(player,"Enter a name of 1-32 characters."); return; }
                 String previous=kingdom.getName();
                 kingdom.setName(name);
-                if(!plugin.saveKingdoms()) { kingdom.setName(previous); message(player,"Could not save name."); return; }
+                if(!saveLogged(kingdom,player.getName()+" renamed kingdom to "+name)) { kingdom.setName(previous); message(player,"Could not save name."); return; }
                 message(player,"Kingdom renamed to "+name+".");
                 open(player,Page.MANAGEMENT,0);
             }
@@ -437,7 +493,7 @@ public final class KingdomMenu implements Listener {
             case "accept" -> {
                 Kingdom invited=invites.get(player.getUniqueId());
                 if(invited==null || !manager.getKingdoms().contains(invited) || !manager.addMember(invited,player.getUniqueId())) { message(player,"No valid invitation, or already in a kingdom."); return; }
-                if(!plugin.saveKingdoms()) { manager.removeMember(invited,player.getUniqueId()); message(player,"Could not save membership."); return; }
+                if(!saveLogged(invited,player.getName()+" joined the kingdom")) { manager.removeMember(invited,player.getUniqueId()); message(player,"Could not save membership."); return; }
                 invites.remove(player.getUniqueId());
                 plugin.refreshKingdomDisplay();
                 open(player);
@@ -477,7 +533,7 @@ public final class KingdomMenu implements Listener {
             KingdomPermission permission=permissions[page*5+row];
             boolean allowed=role.equals("King") || k.permissions(role).contains(permission);
             h.inventory.setItem(row*9+2,item(allowed?Material.LIME_CONCRETE:Material.GREEN_TERRACOTTA,"Allow",permission.label(),allowed?"Selected":"Click to allow"));
-            h.inventory.setItem(row*9+4,item(Material.PAPER,permission.label(),allowed?"Allowed":"Denied",permission==KingdomPermission.DEPOSIT_RESOURCES || permission==KingdomPermission.WITHDRAW_RESOURCES || permission==KingdomPermission.CHANGE_COLOR?"Reserved for future feature":""));
+            h.inventory.setItem(row*9+4,item(Material.PAPER,permission.label(),allowed?"Allowed":"Denied",""));
             h.inventory.setItem(row*9+6,item(allowed?Material.RED_TERRACOTTA:Material.RED_CONCRETE,"Deny",permission.label(),allowed?"Click to deny":"Selected"));
         }
         if(page>0) h.inventory.setItem(45,item(Material.ARROW,"Previous page"));
@@ -519,7 +575,7 @@ public final class KingdomMenu implements Listener {
                     String role=h.roleSlots.get(slot);
                     if(!mayAssign(p,k,h.target,role)) { message(p,"You cannot assign that role."); return; }
                     var roles=k.copyRoles(); var assignments=k.copyAssignments();
-                    if(k.assignRole(h.target,role)) saveRoles(p,k,roles,assignments);
+                    if(k.assignRole(h.target,role)) saveRoles(p,k,roles,assignments," assigned "+role+" to "+name(h.target));
                     openMember(p,k,h.target);
                 }
             }
@@ -533,7 +589,7 @@ public final class KingdomMenu implements Listener {
                     else if(slot>=0 && slot<45 && (slot%9==2 || slot%9==6) && h.number*5+slot/9<KingdomPermission.values().length) {
                         var roles=k.copyRoles(); var assignments=k.copyAssignments();
                         k.setPermission(h.role,KingdomPermission.values()[h.number*5+slot/9],slot%9==2);
-                        saveRoles(p,k,roles,assignments); editRole(p,k,h.role,h.number);
+                        saveRoles(p,k,roles,assignments," set "+KingdomPermission.values()[h.number*5+slot/9].label()+" for "+h.role+" to "+(slot%9==2?"allowed":"denied")); editRole(p,k,h.role,h.number);
                     }
                 }
             }
@@ -542,20 +598,20 @@ public final class KingdomMenu implements Listener {
                 if(slot!=11) return;
                 var roles=k.copyRoles(); var assignments=k.copyAssignments();
                 switch(h.operation) {
-                    case "delete role" -> { if(king && k.deleteRole(h.role)) saveRoles(p,k,roles,assignments); open(p,Page.ROLES,0); }
+                    case "delete role" -> { if(king && k.deleteRole(h.role)) saveRoles(p,k,roles,assignments," deleted role "+h.role); open(p,Page.ROLES,0); }
                     case "kick", "leave" -> {
                         boolean leave=h.operation.equals("leave");
                         if(leave ? !p.getUniqueId().equals(h.target) : !can(p,k,KingdomPermission.KICK_MEMBERS) || p.getUniqueId().equals(h.target)) return;
                         if(!leave && !king && (!k.getMembers().contains(h.target) || h.target.equals(k.getKing()) || !k.permissions(k.roleOf(h.target)).stream().allMatch(permission -> can(p,k,permission)))) return;
                         if(!manager.removeMember(k,h.target)) return;
-                        if(!plugin.saveKingdoms()) { k.getMembers().add(h.target); k.restoreRoles(roles,assignments); message(p,"Could not save membership."); return; }
+                        if(!saveLogged(k,leave?p.getName()+" left the kingdom":p.getName()+" kicked "+name(h.target))) { k.getMembers().add(h.target); k.restoreRoles(roles,assignments); message(p,"Could not save membership."); return; }
                         plugin.refreshKingdomDisplay(); Player target=Bukkit.getPlayer(h.target);
                         if(target!=null) { target.closeInventory(); message(target,leave?"You left the kingdom.":"You were removed from the kingdom."); }
                         if(!leave) open(p,Page.MEMBERS,0);
                     }
                     case "transfer" -> {
                         if(!king || !k.transferKing(h.target)) return;
-                        if(!plugin.saveKingdoms()) { k.transferKing(p.getUniqueId()); k.restoreRoles(roles,assignments); message(p,"Could not save transfer."); return; }
+                        if(!saveLogged(k,p.getName()+" transferred kingship to "+name(h.target))) { k.transferKing(p.getUniqueId()); k.restoreRoles(roles,assignments); message(p,"Could not save transfer."); return; }
                         unclaimAllConfirmations.remove(p.getUniqueId()); message(p,"Kingship transferred."); open(p);
                     }
                     case "disband" -> {
@@ -582,7 +638,7 @@ public final class KingdomMenu implements Listener {
             if(parts.length==2) changed=k.renameRole(parts[0].strip(),parts[1].strip());
         }
         if(!changed) { message(p,"Invalid or duplicate role name. Use 1-24 letters, numbers, spaces, underscores or hyphens."); return; }
-        saveRoles(p,k,roles,assignments); open(p,Page.ROLES,0);
+        saveRoles(p,k,roles,assignments," "+args[1].toLowerCase(Locale.ROOT)+" role: "+input); open(p,Page.ROLES,0);
     }
     private final Set<UUID> borderViewers=new HashSet<>();
     private void showBorders(Player p) {

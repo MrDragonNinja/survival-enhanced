@@ -85,13 +85,22 @@ final class KingdomUpkeep {
         double seconds=(now-last)/1e9;
         if(seconds<=0) return true;
         var before=new HashMap<Kingdom,KingdomTreasury>();
+        var logs=new HashMap<Kingdom,java.util.List<String>>();
         for(Kingdom k:manager.getKingdoms()) {
             if(k.getClaims().isEmpty()&&!k.treasury.unpaid()&&java.util.Arrays.stream(k.treasury.accrued).allMatch(v->v==0)) continue;
             before.put(k,k.treasury.copy());
+            var t=before.get(k);
             k.treasury.advance(seconds,interval,cost(k.getClaims().size()));
+            String paid="";
+            for(int i=0;i<3;i++) if(t.balance[i]>k.treasury.balance[i]) paid+=(paid.isEmpty()?"":", ")+(t.balance[i]-k.treasury.balance[i])+" "+NAMES[i];
+            if(!paid.isEmpty() || t.unpaid()!=k.treasury.unpaid()) {
+                logs.put(k,k.activity());
+                k.log("Upkeep: "+(paid.isEmpty()?"no payment":paid)+"; "+status(k));
+            }
         }
         if(!before.isEmpty()&&!plugin.saveKingdoms()) {
             before.forEach((k,t)->k.treasury.restore(t));
+            logs.forEach(Kingdom::restoreActivity);
             return false;
         }
         last=now;
@@ -145,7 +154,17 @@ final class KingdomUpkeep {
             if(moved==0) return "Your inventory is full.";
             t.balance[resource]-=moved;
         }
-        if(!plugin.saveKingdoms()) { t.restore(before); inv.setStorageContents(snapshot); return "Could not save transaction."; }
+        var logBefore=k.activity();
+        k.log(p.getName()+(deposit?" deposited ":" withdrew ")+moved+" "+NAMES[resource]);
+        if(deposit) {
+            String paid="";
+            for(int i=0;i<3;i++) {
+                long payment=before.balance[i]+(i==resource?moved:0)-t.balance[i];
+                if(payment>0) paid+=(paid.isEmpty()?"":", ")+payment+" "+NAMES[i];
+            }
+            if(!paid.isEmpty()) k.log("Outstanding upkeep paid: "+paid);
+        }
+        if(!plugin.saveKingdoms()) { k.restoreActivity(logBefore); t.restore(before); inv.setStorageContents(snapshot); return "Could not save transaction."; }
         return (deposit?"Deposited ":"Withdrew ")+moved+" "+NAMES[resource]+".";
     }
 }

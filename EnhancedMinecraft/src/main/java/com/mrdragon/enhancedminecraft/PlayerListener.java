@@ -102,7 +102,10 @@ public class PlayerListener implements Listener {
             default -> 0;
         };
 
-        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER) {
+        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems()) {
+            double adjusted = earnedXP * (1 + statManager.getBonus(player, Stat.XP_GAIN));
+            earnedXP = (int) Math.floor(adjusted);
+            if (Math.random() < adjusted - earnedXP) earnedXP++;
             int pastLevel = profile.level;
             player.sendMessage("Earned +" + earnedXP + " XP!");
             profile.addXP(earnedXP);

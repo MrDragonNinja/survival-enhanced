@@ -46,7 +46,7 @@ public final class StatManager {
             }
         }
         return switch (stat) {
-            case MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE -> Math.max(-0.95, total);
+            case MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
             case MINING_FORTUNE -> Math.max(0.0, Math.min(1.0, total));
             case MAX_HEALTH -> Math.max(-18, total);
         };

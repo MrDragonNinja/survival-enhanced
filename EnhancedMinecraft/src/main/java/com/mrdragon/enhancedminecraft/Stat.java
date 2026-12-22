@@ -5,5 +5,6 @@ public enum Stat {
     MINING_FORTUNE,
     MOVEMENT_SPEED,
     ATTACK_DAMAGE,
+    XP_GAIN,
     MAX_HEALTH
 }

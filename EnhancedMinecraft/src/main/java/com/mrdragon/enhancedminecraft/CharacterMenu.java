@@ -75,6 +75,7 @@ public final class CharacterMenu implements Listener {
         lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
         lore.add(Component.empty());
         lore.add(text("<gray>Mining speed bonus: <green>" + percent(player, Stat.MINING_SPEED)));
+        lore.add(text("<gray>XP gain bonus: <green>" + percent(player, Stat.XP_GAIN)));
         lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
         meta.lore(lore);
         item.setItemMeta(meta);

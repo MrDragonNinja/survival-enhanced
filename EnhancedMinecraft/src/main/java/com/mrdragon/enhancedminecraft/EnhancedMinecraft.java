@@ -400,7 +400,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         for (Player player : getServer().getOnlinePlayers()) {
             Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
             String tag = kingdom == null ? null : kingdom.getTag();
-            var display = net.kyori.adventure.text.Component.text(tag == null ? player.getName() : "[" + tag + "] " + player.getName());
+            var display = tag == null ? net.kyori.adventure.text.Component.text(player.getName()) : net.kyori.adventure.text.Component.text("[" + tag + "] ", kingdom.textColor()).append(net.kyori.adventure.text.Component.text(player.getName(), net.kyori.adventure.text.format.NamedTextColor.WHITE));
             player.displayName(display);
             player.playerListName(display);
         }

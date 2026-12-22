@@ -26,6 +26,8 @@ final class KingdomStorage {
             Kingdom kingdom = manager.createKingdom(section.getString("name"), king);
             if (kingdom == null) throw new IllegalArgumentException("Duplicate king " + key);
             kingdom.setTag(section.getString("tag"));
+            kingdom.setColor(section.getString("color", "white"));
+            kingdom.restoreActivity(section.getStringList("activity"));
             for(int i=0;i<3;i++) {
                 kingdom.treasury.balance[i]=Math.max(0,section.getLong("treasury.balance."+i));
                 kingdom.treasury.debt[i]=Math.max(0,section.getDouble("treasury.debt."+i));
@@ -61,6 +63,8 @@ final class KingdomStorage {
             ConfigurationSection section = root.createSection(kingdom.getKing().toString());
             section.set("name", kingdom.getName());
             section.set("tag", kingdom.getTag());
+            section.set("color", kingdom.getColor());
+            section.set("activity", kingdom.activity());
             for(int i=0;i<3;i++) {
                 section.set("treasury.balance."+i,kingdom.treasury.balance[i]);
                 section.set("treasury.debt."+i,kingdom.treasury.debt[i]);

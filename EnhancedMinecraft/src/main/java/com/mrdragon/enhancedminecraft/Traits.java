@@ -13,6 +13,8 @@ public final class Traits {
             new Trait("tough", "Tough", "+2 maximum hearts", 4, Material.GOLDEN_APPLE, Stat.MAX_HEALTH, 4, "health"),
             new Trait("nimble_miner", "Nimble Miner", "+10% mining speed", 2, Material.IRON_PICKAXE, Stat.MINING_SPEED, .10, "mining"),
             new Trait("lucky_miner", "Lucky Miner", "+5% double ore chance", 2, Material.EMERALD, Stat.MINING_FORTUNE, .05, "fortune"),
+            new Trait("quick_learner", "Quick Learner", "+10% profession XP", 2, Material.EXPERIENCE_BOTTLE, Stat.XP_GAIN, .10, "xp"),
+            new Trait("slow_learner", "Slow Learner", "-10% profession XP", -2, Material.BOOK, Stat.XP_GAIN, -.10, "xp"),
             new Trait("slow", "Slow", "-10% movement speed", -3, Material.SOUL_SAND, Stat.MOVEMENT_SPEED, -.10, "movement"),
             new Trait("weak", "Weak", "-15% attack damage", -3, Material.WOODEN_SWORD, Stat.ATTACK_DAMAGE, -.15, "attack"),
             new Trait("frail", "Frail", "-2 maximum hearts", -4, Material.BONE, Stat.MAX_HEALTH, -4, "health"),

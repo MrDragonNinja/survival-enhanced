@@ -15,6 +15,25 @@ public class Kingdom {
     final KingdomTreasury treasury = new KingdomTreasury();
 
 
+    private String color = "white";
+    private final java.util.List<String> activity = new java.util.ArrayList<>();
+
+    public String getColor() { return color; }
+    public void setColor(String color) { this.color = color; }
+    public net.kyori.adventure.text.format.NamedTextColor textColor() {
+        var value = net.kyori.adventure.text.format.NamedTextColor.NAMES.value(color);
+        return value == null ? net.kyori.adventure.text.format.NamedTextColor.WHITE : value;
+    }
+    public java.util.List<String> activity() { return java.util.List.copyOf(activity); }
+    void restoreActivity(java.util.List<String> entries) {
+        activity.clear();
+        activity.addAll(entries.subList(Math.max(0, entries.size()-200), entries.size()));
+    }
+    void log(String message) {
+        activity.add(java.time.Instant.now().toString() + " | " + message);
+        if (activity.size() > 200) activity.remove(0);
+    }
+
     private String name;
     private String tag;
     private UUID king;
