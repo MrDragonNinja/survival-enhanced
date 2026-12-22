@@ -22,6 +22,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     private final MiniMessage mm = MiniMessage.miniMessage();
     private StatManager statManager;
+    private Hellraiser hellraiser;
+
+    boolean isHellraiser(UUID id) { return hellraiser != null && hellraiser.isActive(id); }
     private MinerSkillTree minerSkillTree;
     private CharacterMenu characterMenu;
     private TraitMenu traitMenu;
@@ -41,6 +44,15 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return;
         }
         statManager = new StatManager(this, profiles);
+        try {
+            hellraiser = new Hellraiser(this, statManager);
+        } catch (Exception e) {
+            getLogger().severe("Could not load Hellraiser data: " + e.getMessage());
+            getServer().getPluginManager().disablePlugin(this);
+            return;
+        }
+        getServer().getPluginManager().registerEvents(hellraiser, this);
+        getServer().getScheduler().runTaskTimer(this, hellraiser::tick, 1L, 20L);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
         kingdomManager = new KingdomManager();
@@ -141,9 +153,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
     }
 
-    void openCharacterMenu(Player player) { characterMenu.open(player); }
+    void openCharacterMenu(Player player) { if (!isHellraiser(player.getUniqueId())) characterMenu.open(player); }
 
     void openTraits(Player player) {
+        if (isHellraiser(player.getUniqueId())) return;
         PlayerProfile profile = profiles.get(player.getUniqueId());
         if (profile == null) {
             player.sendMessage(mm.deserialize("<yellow>Choose a profession with /class select first."));
@@ -154,7 +167,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     boolean confirmTraits(Player player, Profession profession, PlayerProfile expected, java.util.Set<String> selected) {
         UUID id = player.getUniqueId();
-        if (!dataLoadedSuccessfully || profiles.get(id) != expected || !Traits.valid(selected)
+        if (isHellraiser(id) || !dataLoadedSuccessfully || profiles.get(id) != expected || !Traits.valid(selected)
                 || (expected != null && (expected.traitsConfirmed || expected.profession != profession))) return false;
         PlayerProfile profile = expected == null ? new PlayerProfile(profession, 1) : expected;
         profile.traits.addAll(selected);
@@ -172,7 +185,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     boolean retireCharacter(Player player, PlayerProfile expected) {
         UUID id = player.getUniqueId();
-        if (!dataLoadedSuccessfully || profiles.get(id) != expected) return false;
+        if (isHellraiser(id) || !dataLoadedSuccessfully || profiles.get(id) != expected) return false;
         profiles.remove(id);
         if (!writePlayerData()) {
             profiles.put(id, expected);
@@ -282,6 +295,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
     @Override
     public boolean onCommand(CommandSender sender, Command command,
                              String label, String[] args) {
+        if (command.getName().equalsIgnoreCase("hellraiser")) {
+            hellraiser.command(sender, args);
+            return true;
+        }
         if (!(sender instanceof Player player)) {
             sender.sendMessage(mm.deserialize("<red>Only players can use this command!"));
             return true;
@@ -291,6 +308,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return true;
         }
         UUID playerID = player.getUniqueId();
+        if (isHellraiser(playerID)) {
+            player.sendMessage(mm.deserialize("<dark_red>Hellraiser <gray>| 20 hearts | No traits or profession abilities"));
+            return true;
+        }
         PlayerProfile profile = profiles.get(playerID);
         if (args.length == 0) {
             characterMenu.open(player);
@@ -345,6 +366,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     @Override
     public List<String> onTabComplete(CommandSender sender, Command command,
                                       String alias, String[] args) {
+        if (command.getName().equalsIgnoreCase("hellraiser")) return hellraiser.complete(sender, args);
         if (command.getName().equalsIgnoreCase("kingdom")) {
             if (args.length == 1 && sender instanceof Player player) {
                 Kingdom kingdom = kingdomManager.getKingdom(player.getUniqueId());
@@ -412,6 +434,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (hellraiser != null) hellraiser.shutdown();
         if (kingdomUpkeep != null) kingdomUpkeep.tick();
         if (statManager != null) {
             getServer().getOnlinePlayers().forEach(statManager::clearAppliedModifiers);

@@ -15,6 +15,7 @@ import java.util.UUID;
 
 public final class StatManager {
     private final Map<UUID, PlayerProfile> profiles;
+    private final EnhancedMinecraft plugin;
     private final Map<Stat, NamespacedKey> keys = new java.util.EnumMap<>(Stat.class);
 
 
@@ -24,10 +25,12 @@ public final class StatManager {
 
     public StatManager(JavaPlugin plugin, Map<UUID, PlayerProfile> profiles) {
         this.profiles = profiles;
+        this.plugin = (EnhancedMinecraft) plugin;
         for (Stat stat : Stat.values()) keys.put(stat, new NamespacedKey(plugin, stat.name().toLowerCase(java.util.Locale.ROOT) + "_bonus"));
     }
 
     public double getBonus(Player player, Stat stat) {
+        if (plugin.isHellraiser(player.getUniqueId())) return stat == Stat.MAX_HEALTH ? 20 : 0;
         PlayerProfile profile = profiles.get(player.getUniqueId());
         double total = getSkillBonus(profile, stat);
         if (profile != null && profile.traitsConfirmed) {

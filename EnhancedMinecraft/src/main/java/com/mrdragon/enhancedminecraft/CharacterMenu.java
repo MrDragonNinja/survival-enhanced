@@ -37,6 +37,7 @@ public final class CharacterMenu implements Listener {
     public void open(Player player) { open(player, false); }
 
     private void open(Player player, boolean details) {
+        if (plugin.isHellraiser(player.getUniqueId())) return;
         PlayerProfile profile = plugin.profiles.get(player.getUniqueId());
         if (profile == null) {
             player.sendMessage(mm.deserialize("<yellow>Create a character first with /class select (profession)."));

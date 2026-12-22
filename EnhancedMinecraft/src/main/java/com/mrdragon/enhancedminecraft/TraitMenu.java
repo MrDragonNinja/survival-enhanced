@@ -29,6 +29,7 @@ public final class TraitMenu implements Listener {
     TraitMenu(EnhancedMinecraft plugin) { this.plugin = plugin; }
 
     public void open(Player player, Profession profession, PlayerProfile existing) {
+        if (plugin.isHellraiser(player.getUniqueId())) return;
         TraitMenuHolder holder = new TraitMenuHolder(player.getUniqueId(), profession, existing);
         render(holder);
         player.openInventory(holder.getInventory());

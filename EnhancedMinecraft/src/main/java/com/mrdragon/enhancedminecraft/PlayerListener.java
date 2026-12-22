@@ -63,7 +63,7 @@ public class PlayerListener implements Listener {
     public void onPlayerJoin(PlayerJoinEvent event) {
         Player player = event.getPlayer();
         statManager.refresh(player);
-        if (!profiles.containsKey(player.getUniqueId())) {
+        if (!((EnhancedMinecraft) plugin).isHellraiser(player.getUniqueId()) && !profiles.containsKey(player.getUniqueId())) {
             player.sendMessage("You do not have a profile yet!\n" +
                     "Select profile with '/class select [miner/farmer/warrior]'");
         }
@@ -83,6 +83,7 @@ public class PlayerListener implements Listener {
         OreBreak key = new OreBreak(player.getUniqueId(), blockLocation);
         naturalOreBreaks.remove(key);
         if (placedOres.remove(blockLocation)) return;
+        if (((EnhancedMinecraft) plugin).isHellraiser(player.getUniqueId())) return;
 
         PlayerProfile profile = profiles.get(player.getUniqueId());
         Material blockType = event.getBlock().getType();

@@ -40,6 +40,7 @@ public class MinerSkillTree implements Listener {
     }
 
     public void open(Player player, PlayerProfile profile) {
+        if (plugin != null && plugin.isHellraiser(player.getUniqueId())) return;
         SkillTreeHolder holder = new SkillTreeHolder(mm.deserialize("Miner Skill Tree"), Profession.MINER);
         Inventory inventory = holder.getInventory();
         refreshItems(inventory, profile);
@@ -90,7 +91,7 @@ public class MinerSkillTree implements Listener {
         event.setCancelled(true);
         if (holder.getProfession() != Profession.MINER
                 || !(event.getWhoClicked() instanceof Player player)
-                || event.getClick() != ClickType.LEFT) return;
+                || event.getClick() != ClickType.LEFT || (plugin != null && plugin.isHellraiser(player.getUniqueId()))) return;
 
         if (event.getRawSlot() == 45 && backAction != null) {
             plugin.getServer().getScheduler().runTask(plugin, () -> {
