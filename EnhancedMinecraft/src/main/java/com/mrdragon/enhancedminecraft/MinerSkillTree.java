@@ -2,8 +2,6 @@ package com.mrdragon.enhancedminecraft;
 
 import net.kyori.adventure.text.Component;
 import org.bukkit.Material;
-import org.bukkit.NamespacedKey;
-import org.bukkit.persistence.PersistentDataType;
 import net.kyori.adventure.text.minimessage.MiniMessage;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
@@ -42,6 +40,16 @@ public class MinerSkillTree implements Listener {
         nodes(MinerSkills.DOUBLE_ORE, 1, 47);
         nodes(MinerSkills.TOOL_DURABILITY, 1, 31);
         nodes(MinerSkills.MINECART_SPEED, 1, 51);
+        nodes(MinerSkills.EXCAVATE_LARGER, 1, 5);
+        nodes(MinerSkills.EXCAVATE_FASTER, 1, 3);
+        nodes(MinerSkills.HEAT_RESISTANCE, 1, 4);
+        nodes(MinerSkills.EXPERT_MINER, 1, 13);
+        nodes(MinerSkills.EXCAVATE, 1, 22);
+        nodes(MinerSkills.QUADRUPLE_ORE, 1, 10);
+        nodes(MinerSkills.TRIPLE_ORE, 1, 19);
+        nodes(MinerSkills.JEWELERS_VISION, 1, 28);
+        nodes(MinerSkills.BETTER_ORE, 1, 37);
+        nodes(MinerSkills.EYE_FOR_ORE, 1, 46);
     }
 
     private static void nodes(Skill skill, int rank, int... slots) {
@@ -68,16 +76,6 @@ public class MinerSkillTree implements Listener {
 
     private void refreshItems(Inventory inventory, PlayerProfile profile) {
         SLOTS.forEach((slot, node) -> inventory.setItem(slot, createSkillItem(node, profile)));
-        placeholder(inventory, Material.REDSTONE, "Eye for Ore", 46);
-        placeholder(inventory, Material.REDSTONE, "Better Ore", 37);
-        placeholder(inventory, Material.REDSTONE, "Jeweler's Vision", 28);
-        placeholder(inventory, Material.REDSTONE, "Triple Ore", 19);
-        placeholder(inventory, Material.REDSTONE, "Quadruple Ore", 10);
-        placeholder(inventory, Material.GOLD_INGOT, "Excavate", 22);
-        placeholder(inventory, Material.GOLD_INGOT, "Expert Miner", 13);
-        placeholder(inventory, Material.GOLD_INGOT, "Heat Resistance", 4);
-        placeholder(inventory, Material.GOLD_INGOT, "Excavate: Faster", 3);
-        placeholder(inventory, Material.GOLD_INGOT, "Excavate: Larger", 5);
         placeholder(inventory, Material.EMERALD, "Railway Magnate", 52);
         placeholder(inventory, Material.EMERALD, "Minecart Summon", 43);
         placeholder(inventory, Material.EMERALD, "World Wide", 34);
@@ -112,8 +110,8 @@ public class MinerSkillTree implements Listener {
                 mm.deserialize("<!italic><gray>Rank: <white>" + rank + "/" + skill.maxLevel),
                 Component.empty(),
                 mm.deserialize("<!italic><gray>" + skill.description),
-                mm.deserialize("<!italic><gray>Total at this rank: <green>+" + Math.round(displayedRank * skill.bonusPerLevel * 100) + "%"),
-                mm.deserialize(MinerSkills.SPECIALIZATIONS.contains(skill) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
+                mm.deserialize("<!italic><gray>" + rankDetails(skill, displayedRank)),
+                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || skill == MinerSkills.MINECART_SPEED) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
                 Component.empty(),
                 mm.deserialize("<!italic><yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " Skill Token")),
                 mm.deserialize("<!italic><gray>Available tokens: <white>" + profile.skillToken),
@@ -122,6 +120,15 @@ public class MinerSkillTree implements Listener {
         meta.setEnchantmentGlintOverride(rank >= displayedRank);
         item.setItemMeta(meta);
         return item;
+    }
+
+    private String rankDetails(Skill skill, int rank) {
+        if (skill == MinerSkills.EXCAVATE_LARGER) return "Cube size: " + (3 + 2 * rank) + " blocks per side";
+        if (skill == MinerSkills.EXCAVATE_FASTER) return "Cooldown: " + (30 - 2 * rank) + " seconds";
+        if (skill == MinerSkills.EXCAVATE) return "Cooldown: 30 seconds";
+        if (skill == MinerSkills.EYE_FOR_ORE) return "Range: 16 blocks; cooldown: 30 seconds";
+        if (skill == MinerSkills.JEWELERS_VISION) return "Unlocks: " + switch (rank) { case 1 -> "Lapis and redstone"; case 2 -> "Emerald"; default -> "Diamond"; };
+        return "Total at this rank: <green>+" + Math.round(rank * skill.bonusPerLevel * 100) + "%";
     }
 
     @EventHandler
@@ -151,15 +158,13 @@ public class MinerSkillTree implements Listener {
             player.sendMessage(mm.deserialize("<red>Cannot unlock this rank!"));
             return;
         }
-        NamespacedKey rewardKey = new NamespacedKey(plugin, "miner_starter_pickaxe_claimed");
-        boolean reward = skill == MinerSkills.STARTER && !player.getPersistentDataContainer().has(rewardKey, PersistentDataType.BYTE);
+        boolean reward = skill == MinerSkills.STARTER;
         if (reward && player.getInventory().firstEmpty() == -1) {
             player.sendMessage(mm.deserialize("<red>Free an inventory slot for your starter pickaxe first!"));
             return;
         }
         if (profile.upgradeSkill(skill)) {
             if (reward) {
-                player.getPersistentDataContainer().set(rewardKey, PersistentDataType.BYTE, (byte) 1);
                 player.getInventory().addItem(new ItemStack(Material.STONE_PICKAXE));
                 player.saveData();
             }

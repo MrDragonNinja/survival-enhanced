@@ -50,7 +50,7 @@ public final class StatManager {
         }
         return switch (stat) {
             case MINING_SPEED, ORE_MINING_SPEED, MINECART_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
-            case MINING_FORTUNE, PICKAXE_DURABILITY -> Math.max(0.0, Math.min(1.0, total));
+            case MINING_FORTUNE, TRIPLE_ORE_CHANCE, QUADRUPLE_ORE_CHANCE, LAVA_RESISTANCE, PICKAXE_DURABILITY -> Math.max(0.0, Math.min(1.0, total));
             case MAX_HEALTH -> Math.max(-18, total);
         };
     }
@@ -63,7 +63,7 @@ public final class StatManager {
         };
         double total = 0;
         for (Skill skill : skills) {
-            if (skill.stat == stat && skill.meetsPrerequisite(profile)) {
+            if (skill.stat == stat && skill.meetsPrerequisite(profile) && MinerSkills.specializationAllowed(profile, skill)) {
                 int rank = Math.max(0, Math.min(skill.maxLevel, profile.getSkillLevel(skill.id)));
                 total += rank * skill.bonusPerLevel;
             }

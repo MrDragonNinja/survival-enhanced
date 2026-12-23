@@ -27,7 +27,7 @@ public class PlayerProfile {
         while (level < MAX_LEVEL && xp >= calculateRequiredXP()) {
             xp -= calculateRequiredXP();
             level ++;
-            skillToken ++;
+            if (skillToken < Integer.MAX_VALUE) skillToken++;
         }
         if (level >= MAX_LEVEL) xp = 0;
     }

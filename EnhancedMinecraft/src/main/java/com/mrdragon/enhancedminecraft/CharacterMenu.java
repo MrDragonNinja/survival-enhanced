@@ -80,6 +80,9 @@ public final class CharacterMenu implements Listener {
         lore.add(text("<gray>Ore mining speed: <green>" + percent(player, Stat.ORE_MINING_SPEED)));
         lore.add(text("<gray>Pickaxe durability saving: <green>" + percent(player, Stat.PICKAXE_DURABILITY)));
         if (stats.getBonus(player, Stat.MINING_FORTUNE) > 0) lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
+        if (stats.getBonus(player, Stat.TRIPLE_ORE_CHANCE) > 0) lore.add(text("<gray>Triple ore chance: <green>" + percent(player, Stat.TRIPLE_ORE_CHANCE)));
+        if (stats.getBonus(player, Stat.QUADRUPLE_ORE_CHANCE) > 0) lore.add(text("<gray>Quadruple ore chance: <green>" + percent(player, Stat.QUADRUPLE_ORE_CHANCE)));
+        if (stats.getBonus(player, Stat.LAVA_RESISTANCE) > 0) lore.add(text("<gray>Lava resistance: <green>" + percent(player, Stat.LAVA_RESISTANCE)));
         if (stats.getBonus(player, Stat.MINECART_SPEED) > 0) lore.add(text("<gray>Minecart speed: <green>" + percent(player, Stat.MINECART_SPEED)));
         meta.lore(lore);
         item.setItemMeta(meta);

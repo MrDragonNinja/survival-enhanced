@@ -2,6 +2,9 @@ package com.mrdragon.enhancedminecraft;
 
 import org.bukkit.GameMode;
 import org.bukkit.Location;
+import org.bukkit.NamespacedKey;
+import org.bukkit.block.Block;
+import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.Material;
 import org.bukkit.entity.Item;
 import org.bukkit.entity.Player;
@@ -33,7 +36,21 @@ public class PlayerListener implements Listener {
         this.plugin = plugin;
     }
 
-    private final Set<Location> placedOres = new HashSet<>();
+    private NamespacedKey placedOreKey(Block block) {
+        return new NamespacedKey(plugin, "placed_ore/" + (block.getX() & 15) + "/" + block.getY() + "/" + (block.getZ() & 15));
+    }
+
+    private void markPlacedOre(Block block) {
+        block.getChunk().getPersistentDataContainer().set(placedOreKey(block), PersistentDataType.BYTE, (byte) 1);
+    }
+
+    private boolean removePlacedOre(Block block) {
+        var data = block.getChunk().getPersistentDataContainer();
+        NamespacedKey key = placedOreKey(block);
+        boolean placed = data.has(key, PersistentDataType.BYTE);
+        if (placed) data.remove(key);
+        return placed;
+    }
     private record OreBreak(UUID playerID, Location location) {}
     private final Set<OreBreak> naturalOreBreaks = new HashSet<>();
 
@@ -88,8 +105,10 @@ public class PlayerListener implements Listener {
 
     @EventHandler(priority = EventPriority.MONITOR, ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        if (ORE_DROPS.containsKey(event.getBlockPlaced().getType())) {
-            placedOres.add(event.getBlockPlaced().getLocation());
+        if (isOre(event.getBlockPlaced().getType())) {
+            markPlacedOre(event.getBlockPlaced());
+        } else {
+            removePlacedOre(event.getBlockPlaced());
         }
     }
 
@@ -99,7 +118,7 @@ public class PlayerListener implements Listener {
         Player player = event.getPlayer();
         OreBreak key = new OreBreak(player.getUniqueId(), blockLocation);
         naturalOreBreaks.remove(key);
-        if (placedOres.remove(blockLocation)) return;
+        if (removePlacedOre(event.getBlock())) return;
         if (((EnhancedMinecraft) plugin).isHellraiser(player.getUniqueId())) return;
 
         PlayerProfile profile = profiles.get(player.getUniqueId());
@@ -108,7 +127,7 @@ public class PlayerListener implements Listener {
 
         if (ORE_DROPS.containsKey(blockType) && event.isDropItems()
                 && (player.getGameMode() == GameMode.SURVIVAL || player.getGameMode() == GameMode.ADVENTURE)
-                && statManager.getBonus(player, Stat.MINING_FORTUNE) > 0) {
+                && (statManager.getBonus(player, Stat.MINING_FORTUNE) > 0 || statManager.getBonus(player, Stat.TRIPLE_ORE_CHANCE) > 0 || statManager.getBonus(player, Stat.QUADRUPLE_ORE_CHANCE) > 0)) {
             naturalOreBreaks.add(key);
             plugin.getServer().getScheduler().runTask(plugin, () -> naturalOreBreaks.remove(key));
         }
@@ -116,11 +135,13 @@ public class PlayerListener implements Listener {
         int earnedXP = switch (blockType) {
             case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> 20;
             case IRON_ORE, DEEPSLATE_IRON_ORE -> 10;
-            case COAL_ORE, DEEPSLATE_COAL_ORE -> 5;
+            case COAL_ORE, DEEPSLATE_COAL_ORE, COPPER_ORE, DEEPSLATE_COPPER_ORE, NETHER_QUARTZ_ORE -> 5;
+            case GOLD_ORE, DEEPSLATE_GOLD_ORE, LAPIS_ORE, DEEPSLATE_LAPIS_ORE, REDSTONE_ORE, DEEPSLATE_REDSTONE_ORE, NETHER_GOLD_ORE -> 10;
+            case EMERALD_ORE, DEEPSLATE_EMERALD_ORE, ANCIENT_DEBRIS -> 20;
             default -> 0;
         };
 
-        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems() && profile.level < PlayerProfile.MAX_LEVEL) {
+        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems() && event.getBlock().isPreferredTool(player.getInventory().getItemInMainHand()) && profile.level < PlayerProfile.MAX_LEVEL) {
             double adjusted = earnedXP * (1 + statManager.getBonus(player, Stat.XP_GAIN));
             earnedXP = (int) Math.floor(adjusted);
             if (Math.random() < adjusted - earnedXP) earnedXP++;
@@ -133,6 +154,14 @@ public class PlayerListener implements Listener {
         }
     }
 
+    static int oreMultiplier(double twice, double triple, double quadruple) {
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        if (random.nextDouble() < quadruple) return 4;
+        if (random.nextDouble() < triple) return 3;
+        if (random.nextDouble() < twice) return 2;
+        return 1;
+    }
+
     @EventHandler(priority = EventPriority.HIGHEST, ignoreCancelled = true)
     public void onOreDrop(BlockDropItemEvent event) {
         Player player = event.getPlayer();
@@ -141,15 +170,24 @@ public class PlayerListener implements Listener {
         Material expectedDrop = ORE_DROPS.get(event.getBlockState().getType());
         if (expectedDrop == null) return;
 
-        double chance = statManager.getBonus(player, Stat.MINING_FORTUNE);
-        if (ThreadLocalRandom.current().nextDouble() >= chance) return;
+        int multiplier = oreMultiplier(statManager.getBonus(player, Stat.MINING_FORTUNE),
+                statManager.getBonus(player, Stat.TRIPLE_ORE_CHANCE), statManager.getBonus(player, Stat.QUADRUPLE_ORE_CHANCE));
+        if (multiplier == 1) return;
 
 
         for (Item item : event.getItems()) {
             ItemStack stack = item.getItemStack();
             if (stack.getType() == expectedDrop) {
-                stack.setAmount(Math.min(stack.getMaxStackSize(), stack.getAmount() * 2));
+                int total = stack.getAmount() * multiplier;
+                stack.setAmount(Math.min(stack.getMaxStackSize(), total));
                 item.setItemStack(stack);
+                int extra = total - stack.getAmount();
+                while (extra > 0) {
+                    ItemStack overflow = stack.clone();
+                    overflow.setAmount(Math.min(extra, stack.getMaxStackSize()));
+                    item.getWorld().dropItem(item.getLocation(), overflow);
+                    extra -= overflow.getAmount();
+                }
             }
         }
     }

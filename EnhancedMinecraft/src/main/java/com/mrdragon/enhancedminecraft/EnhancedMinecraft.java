@@ -31,6 +31,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     boolean dataLoadedSuccessfully = false;
     private KingdomManager kingdomManager;
     private MinerMinecartSpeed minerMinecartSpeed;
+    private MinerAbilities minerAbilities;
     private KingdomMenu kingdomMenu;
     KingdomUpkeep kingdomUpkeep;
     private KingdomStorage kingdomStorage;
@@ -84,6 +85,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         minerSkillTree.setBackAction(this, characterMenu::open);
         getServer().getPluginManager().registerEvents(characterMenu, this);
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
+        minerAbilities = new MinerAbilities(this, profiles, statManager);
+        getServer().getPluginManager().registerEvents(minerAbilities, this);
         minerMinecartSpeed = new MinerMinecartSpeed(statManager);
         getServer().getScheduler().runTaskTimer(this, minerMinecartSpeed::tick, 1L, 1L);
         getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(statManager::refreshOreSpeed), 1L, 1L);
@@ -275,7 +278,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 savedProfile.skills.remove("mining_fortune");
                 refund += MinerSkills.refundObsoleteSkills(savedProfile);
                 refund += MinerSkills.refundConflictingSpecializations(savedProfile);
-                savedProfile.skillToken = (int) Math.min(Math.max(0, savedProfile.level - 1 - MinerSkills.ALL.stream().mapToInt(skill -> skill.cost * Math.min(skill.maxLevel, savedProfile.getSkillLevel(skill.id))).sum()), (long) savedProfile.skillToken + refund);
+                savedProfile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) savedProfile.skillToken + refund);
             }
             if (savedProfile.level >= PlayerProfile.MAX_LEVEL) savedProfile.xp = 0;
             else {
@@ -310,6 +313,48 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getLogger().info("Player profiles loaded successfully!");
     }
 
+    boolean canBreakKingdomBlock(Player player, org.bukkit.block.Block block) {
+        Kingdom owner = kingdomManager.getKingdomAtChunk(block.getWorld().getName(), block.getX() >> 4, block.getZ() >> 4);
+        return owner == null || !kingdomUpkeep.protectedLand(owner) || owner.hasPermission(player.getUniqueId(), KingdomPermission.BREAK_BLOCKS);
+    }
+
+    private boolean classAdmin(CommandSender sender, String[] args) {
+        if (!sender.isOp()) { sender.sendMessage("Only operators can use class admin commands."); return true; }
+        if (args.length != 4 || !List.of("tokens", "level", "xp").contains(args[1].toLowerCase(Locale.ROOT))) {
+            sender.sendMessage("Usage: /class admin <tokens|level|xp> <player> <amount>"); return true;
+        }
+        Player target = getServer().getPlayerExact(args[2]);
+        if (target == null) { sender.sendMessage("Player must be online."); return true; }
+        PlayerProfile profile = profiles.get(target.getUniqueId());
+        if (profile == null || isHellraiser(target.getUniqueId())) { sender.sendMessage("Target needs an active normal character."); return true; }
+        int amount;
+        try { amount = Integer.parseInt(args[3]); } catch (NumberFormatException e) { sender.sendMessage("Enter a positive whole number."); return true; }
+        if (amount <= 0) { sender.sendMessage("Enter a positive whole number."); return true; }
+        int oldLevel = profile.level, oldXP = profile.xp, oldTokens = profile.skillToken;
+        switch (args[1].toLowerCase(Locale.ROOT)) {
+            case "tokens" -> {
+                if ((long) oldTokens + amount > Integer.MAX_VALUE - PlayerProfile.MAX_LEVEL) { sender.sendMessage("Too many tokens."); return true; }
+                profile.skillToken += amount;
+            }
+            case "level" -> {
+                if (amount < oldLevel || amount > PlayerProfile.MAX_LEVEL) { sender.sendMessage("Level must be between current level and " + PlayerProfile.MAX_LEVEL + "."); return true; }
+                profile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) oldTokens + amount - oldLevel);
+                profile.level = amount;
+                if (amount != oldLevel) profile.xp = 0;
+            }
+            case "xp" -> profile.addXP(amount);
+        }
+        if (!writePlayerData()) {
+            profile.level = oldLevel; profile.xp = oldXP; profile.skillToken = oldTokens;
+            sender.sendMessage("Could not save character changes."); return true;
+        }
+        statManager.refresh(target);
+        String result = target.getName() + ": level " + profile.level + ", XP " + profile.xp + ", skill tokens " + profile.skillToken;
+        sender.sendMessage(result);
+        if (!sender.equals(target)) target.sendMessage(result);
+        return true;
+    }
+
     @Override
     public boolean onCommand(CommandSender sender, Command command,
                              String label, String[] args) {
@@ -317,6 +362,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             hellraiser.command(sender, args);
             return true;
         }
+        if (command.getName().equalsIgnoreCase("class") && args.length > 0 && args[0].equalsIgnoreCase("admin")) return classAdmin(sender, args);
         if (!(sender instanceof Player player)) {
             sender.sendMessage(mm.deserialize("<red>Only players can use this command!"));
             return true;
@@ -419,7 +465,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return List.of();
         }
         if (args.length == 1) {
-            return List.of("select", "stats", "skills", "traits");
+            return sender.isOp() ? List.of("select", "stats", "skills", "traits", "admin") : List.of("select", "stats", "skills", "traits");
+        } else if (sender.isOp() && args.length > 0 && args[0].equalsIgnoreCase("admin")) {
+            if (args.length == 2) return List.of("tokens", "level", "xp").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            if (args.length == 3) return getServer().getOnlinePlayers().stream().map(Player::getName).filter(v -> v.toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))).toList();
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
             return List.of("miner", "farmer", "warrior");
         }
@@ -454,6 +503,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (minerAbilities != null) minerAbilities.shutdown();
         if (minerMinecartSpeed != null) minerMinecartSpeed.shutdown();
         if (hellraiser != null) hellraiser.shutdown();
         if (kingdomUpkeep != null) kingdomUpkeep.tick();
