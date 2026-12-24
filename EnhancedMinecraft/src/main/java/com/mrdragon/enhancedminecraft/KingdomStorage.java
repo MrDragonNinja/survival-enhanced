@@ -31,6 +31,7 @@ final class KingdomStorage {
             for(KingdomUpgrade upgrade:KingdomUpgrade.values()) {
                 String path="upgrades."+upgrade.key();
                 kingdom.upgradeRanks.put(upgrade,Math.max(0,Math.min(upgrade.max,section.getInt(path+".rank"))));
+                kingdom.upgradeStarted.put(upgrade,Math.max(0,section.getLong(path+".started")));
                 int[] progress=kingdom.contributions(upgrade);
                 for(int i=0;i<progress.length;i++) progress[i]=Math.max(0,section.getInt(path+".contributions."+i));
             }
@@ -74,6 +75,7 @@ final class KingdomStorage {
             for(KingdomUpgrade upgrade:KingdomUpgrade.values()) {
                 String path="upgrades."+upgrade.key();
                 section.set(path+".rank",kingdom.upgradeRank(upgrade));
+                section.set(path+".started",kingdom.upgradeStarted.getOrDefault(upgrade,0L));
                 int[] progress=kingdom.contributions(upgrade);
                 for(int i=0;i<progress.length;i++) section.set(path+".contributions."+i,progress[i]);
             }

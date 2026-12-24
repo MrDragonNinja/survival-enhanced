@@ -18,8 +18,8 @@ public final class MinerAbilities implements Listener {
     private final EnhancedMinecraft plugin;
     private final Map<UUID, PlayerProfile> profiles;
     private final StatManager stats;
-    private final Map<UUID, Long> eyeCooldown = new HashMap<>();
-    private final Map<UUID, Long> excavateCooldown = new HashMap<>();
+    private NamespacedKey cooldownKey(String ability){return new NamespacedKey(plugin,"cooldown_"+ability);}
+    private void setCooldown(Player p,String ability,long duration){p.getPersistentDataContainer().set(cooldownKey(ability),org.bukkit.persistence.PersistentDataType.LONG,System.currentTimeMillis()+duration);p.saveData();}
     private final Map<UUID, BlockDisplay> highlights = new HashMap<>();
     private static final List<Material> ORES = List.of(Material.COAL_ORE, Material.COPPER_ORE, Material.IRON_ORE, Material.GOLD_ORE, Material.LAPIS_ORE, Material.REDSTONE_ORE, Material.EMERALD_ORE, Material.DIAMOND_ORE);
     private static final Set<Material> TERRAIN = EnumSet.of(Material.STONE, Material.DEEPSLATE, Material.GRAVEL, Material.SAND, Material.RED_SAND);
@@ -36,8 +36,8 @@ public final class MinerAbilities implements Listener {
         return Math.min(skill.maxLevel, p.getSkillLevel(skill.id));
     }
 
-    private boolean ready(Player player, Map<UUID, Long> cooldown) {
-        long left = cooldown.getOrDefault(player.getUniqueId(), 0L) - System.currentTimeMillis();
+    private boolean ready(Player player, String cooldown) {
+        long left = player.getPersistentDataContainer().getOrDefault(cooldownKey(cooldown),org.bukkit.persistence.PersistentDataType.LONG,0L) - System.currentTimeMillis();
         if (left <= 0) return true;
         player.sendMessage("Ability cooldown: " + ((left + 999) / 1000) + "s");
         return false;
@@ -55,10 +55,10 @@ public final class MinerAbilities implements Listener {
         if (event.getAction() == Action.RIGHT_CLICK_BLOCK && event.isCancelled()) return;
         if (rank(p, MinerSkills.EYE_FOR_ORE) > 0) {
             event.setCancelled(true);
-            if (ready(p, eyeCooldown)) openEye(p);
+            if (ready(p, "eye")) openEye(p);
         } else if (rank(p, MinerSkills.EXCAVATE) > 0) {
             event.setCancelled(true);
-            if (ready(p, excavateCooldown)) excavate(p);
+            if (ready(p, "excavate")) excavate(p);
         }
     }
 
@@ -87,7 +87,7 @@ public final class MinerAbilities implements Listener {
         Bukkit.getScheduler().runTask(plugin, () -> {
             if (!p.isOnline() || p.getOpenInventory().getTopInventory() != inv) return;
             p.closeInventory();
-            if (rank(p, MinerSkills.EYE_FOR_ORE) > 0 && p.getGameMode() == GameMode.SURVIVAL && pickaxe(p) && ready(p, eyeCooldown)) locate(p, ore);
+            if (rank(p, MinerSkills.EYE_FOR_ORE) > 0 && p.getGameMode() == GameMode.SURVIVAL && pickaxe(p) && ready(p, "eye")) locate(p, ore);
         });
     }
 
@@ -113,7 +113,7 @@ public final class MinerAbilities implements Listener {
                 }
             }
         }
-        eyeCooldown.put(p.getUniqueId(), System.currentTimeMillis() + 30000);
+        setCooldown(p,"eye",30000);
         if (best == null) { p.sendMessage("No matching ore within 16 blocks."); return; }
         Block target = best;
         BlockDisplay previous = highlights.remove(p.getUniqueId());
@@ -144,7 +144,7 @@ public final class MinerAbilities implements Listener {
         if (!plugin.canBreakKingdomBlock(p, center)) { p.sendMessage("You cannot excavate protected territory."); return; }
         int radius = 1 + rank(p, MinerSkills.EXCAVATE_LARGER);
         int cooldown = 30 - 2 * rank(p, MinerSkills.EXCAVATE_FASTER);
-        excavateCooldown.put(p.getUniqueId(), System.currentTimeMillis() + cooldown * 1000L);
+        setCooldown(p,"excavate",cooldown*1000L);
         List<Block> blocks = new ArrayList<>();
         World w = center.getWorld();
         for (int x = -radius; x <= radius; x++) for (int y = -radius; y <= radius; y++) for (int z = -radius; z <= radius; z++) {

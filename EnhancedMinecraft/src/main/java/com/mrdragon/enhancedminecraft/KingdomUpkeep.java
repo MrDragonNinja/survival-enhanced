@@ -106,6 +106,7 @@ final class KingdomUpkeep {
             return false;
         }
         last=now;
+        before.forEach((k,t)->{for(int i=0;i<3;i++)plugin.recordStat("resources.upkeep."+ITEMS[i].name(),Math.max(0,t.balance[i]-k.treasury.balance[i]));});
         before.forEach((k,t)->{
             if(t.unpaid()!=k.treasury.unpaid() || (t.overdue<86400&&k.treasury.overdue>=86400) || (t.overdue<claimGrace&&k.treasury.overdue>=claimGrace) || (t.overdue<protectionGrace&&k.treasury.overdue>=protectionGrace)) {
                 for(var id:k.getMembers()) { Player p=plugin.getServer().getPlayer(id); if(p!=null) p.sendMessage("Kingdom upkeep: "+status(k)); }
@@ -167,6 +168,7 @@ final class KingdomUpkeep {
             if(!paid.isEmpty()) k.log("Outstanding upkeep paid: "+paid);
         }
         if(!plugin.saveKingdoms()) { k.restoreActivity(logBefore); t.restore(before); inv.setStorageContents(snapshot); return "Could not save transaction."; }
+        if(deposit)for(int i=0;i<3;i++)plugin.recordStat("resources.upkeep."+ITEMS[i].name(),Math.max(0,before.balance[i]+(i==resource?moved:0)-t.balance[i]));
         return (deposit?"Deposited ":"Withdrew ")+moved+" "+NAMES[resource]+".";
     }
 }

@@ -141,7 +141,7 @@ public final class KingdomMenu implements Listener {
                 inv.setItem(4,item(u.icon,u.label,"Rank: "+rank+"/"+u.max,"Current: "+u.description(rank),rank==u.max?"Maxed":"Next: "+u.description(rank+1)));
                 if(rank<u.max) for(int i=0;i<u.resources.length;i++) {
                     int cost=u.cost(plugin,rank,i), progress=kingdom.contributions(u)[i];
-                    inv.setItem(11+2*i,item(u.resources[i],u.resources[i].name().replace('_',' '),"Contributed: "+progress+" / "+cost,"Click to contribute up to 64","Shift-click to contribute all needed"));
+                    inv.setItem(11+2*i,item(u.resources[i],u.resourceLabel(i),"Contributed: "+progress+" / "+cost,"Click to contribute up to 64","Shift-click to contribute all needed"));
                 }
                 inv.setItem(22,item(Material.ARROW,"Back to upgrades"));
             }
@@ -239,27 +239,32 @@ public final class KingdomMenu implements Listener {
         if(manager.getKingdom(p.getUniqueId())!=k || p.getGameMode()!=org.bukkit.GameMode.SURVIVAL) return "Only survival kingdom members may contribute.";
         int rank=k.upgradeRank(u); if(rank>=u.max)return "This upgrade is already maxed.";
         if(!plugin.kingdomUpkeep.tick())return "Could not save upkeep.";
-        int[] progress=k.contributions(u); int[] oldProgress=progress.clone();
+        int[] progress=k.contributions(u); int[] oldProgress=progress.clone();long oldStarted=k.upgradeStarted.getOrDefault(u,0L);
         int needed=Math.max(0,u.cost(plugin,rank,resource)-progress[resource]);
         ItemStack[] contents=p.getInventory().getStorageContents();
         ItemStack[] old=Arrays.stream(contents).map(i->i==null?null:i.clone()).toArray(ItemStack[]::new);
         int moved=0;
+        Map<Material,Integer> contributed=new HashMap<>();
         for(int i=0;i<contents.length && moved<Math.min(needed,limit);i++) {
             ItemStack stack=contents[i];
-            if(stack==null || stack.getType()!=u.resources[resource] || !stack.isSimilar(new ItemStack(u.resources[resource])))continue;
+            if(stack==null || !u.accepts(resource,stack.getType()) || !stack.isSimilar(new ItemStack(stack.getType())))continue;
             int take=Math.min(stack.getAmount(),Math.min(needed,limit)-moved);
-            moved+=take;
+            moved+=take; contributed.merge(stack.getType(),take,Integer::sum);
             if(take==stack.getAmount())contents[i]=null; else {stack=stack.clone();stack.setAmount(stack.getAmount()-take);contents[i]=stack;}
         }
         if(moved==0)return needed==0?"This resource is already fully funded.":"You do not have the required resources.";
         var log=k.activity();
         p.getInventory().setStorageContents(contents); progress[resource]+=moved;
-        k.log(p.getName()+" contributed "+moved+" "+u.resources[resource]+" to "+u.label);
-        boolean complete=true; for(int i=0;i<progress.length;i++)if(progress[i]<u.cost(plugin,rank,i))complete=false;
-        if(complete){k.upgradeRanks.put(u,rank+1);Arrays.fill(progress,0);k.log(u.label+" reached rank "+(rank+1));}
-        if(!plugin.saveKingdoms()){p.getInventory().setStorageContents(old);k.upgradeRanks.put(u,rank);k.upgradeContributions.put(u,oldProgress);k.restoreActivity(log);return "Could not save contribution.";}
-        if(complete)for(UUID id:k.getMembers()){Player member=Bukkit.getPlayer(id);if(member!=null)message(member,k.getName()+" upgraded "+u.label+" to rank "+(rank+1)+"!");}
-        return "Contributed "+moved+" "+u.resources[resource].name().replace('_',' ')+".";
+        if(oldStarted==0&&Arrays.stream(oldProgress).allMatch(n->n==0))k.upgradeStarted.put(u,System.currentTimeMillis());
+        k.log(p.getName()+" contributed "+moved+" "+u.resourceLabel(resource)+" to "+u.label);
+        long started=k.upgradeStarted.getOrDefault(u,0L);
+        int completed=u.advanceFunded(plugin,k);boolean complete=completed>0;
+        if(complete)k.upgradeStarted.put(u,k.upgradeRank(u)<u.max&&Arrays.stream(progress).anyMatch(n->n>0)?System.currentTimeMillis():0L);
+        if(!plugin.saveKingdoms()){p.getInventory().setStorageContents(old);k.upgradeRanks.put(u,rank);k.upgradeContributions.put(u,oldProgress);k.upgradeStarted.put(u,oldStarted);k.restoreActivity(log);return "Could not save contribution.";}
+        contributed.forEach((material,count)->plugin.recordStat("resources.projects."+material.name(),count));
+        if(complete){plugin.recordStat("kingdoms.completed."+u.name(),completed);if(started>0){plugin.recordStat("kingdoms.timed_projects."+u.name(),1);plugin.recordStat("kingdoms.completion_seconds."+u.name(),Math.max(0,(System.currentTimeMillis()-started)/1000));}}
+        if(complete)for(UUID id:k.getMembers()){Player member=Bukkit.getPlayer(id);if(member!=null)message(member,k.getName()+" upgraded "+u.label+" to rank "+k.upgradeRank(u)+"!");}
+        return "Contributed "+moved+" "+u.resourceLabel(resource)+".";
     }
     @EventHandler public void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof Holder) event.setCancelled(true);

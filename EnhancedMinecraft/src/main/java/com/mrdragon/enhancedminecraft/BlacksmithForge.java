@@ -287,6 +287,7 @@ final class BlacksmithForge implements Listener {
         if(profile(p)!=m.profile || p.getGameMode()!=GameMode.SURVIVAL || active.containsKey(p.getUniqueId())) return;
         if(!canForge(m)) { p.sendMessage(text("<red>Unlock the required armor skill first.")); return; }
         if(!pay(p,ingredient(m.piece),forgeCost(m.piece))) return;
+        plugin.recordStat("resources.forging."+ingredient(m.piece).name(),forgeCost(m.piece));
         Menu play=new Menu(p,m.profile,Screen.PLAY,"Forge: time your strikes"); play.piece=m.piece; play.selected.addAll(m.selected);
         Session s=new Session(play,rank(m.profile,QUALITY),ticks); active.put(p.getUniqueId(),s); renderGame(s); p.openInventory(play.inventory);
     }
@@ -348,6 +349,10 @@ final class BlacksmithForge implements Listener {
         }
         int tier=quality==0?-1:itemQuality(percent,applied,score);
         String qualityName=tier<0?"Poor":QUALITIES[tier];
+        plugin.recordStat("equipment.forged."+ARMOR[piece].name(),1);
+        plugin.recordStat("equipment.quality."+qualityName,1);
+        plugin.recordStat("equipment.score."+score,1);
+        for(Enchant e:applied)plugin.recordStat("equipment.enchantments."+e.enchantment().getKey().getKey()+"_"+e.level(),1);
         List<Component> lore=new ArrayList<>(); lore.add(text("<"+(tier<0?"red":COLORS[tier])+">"+qualityName+" craftsmanship"));
         if(score>=0) lore.add(text("<gray>Forging score: "+score+"/6"));
         if(percent!=0) lore.add(text((percent<0?"<red>":"<green>+")+percent+"% maximum durability"));

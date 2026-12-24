@@ -21,7 +21,25 @@ enum KingdomUpgrade {
     String key(){return name().toLowerCase(Locale.ROOT);}
     int cost(EnhancedMinecraft plugin,int rank,int resource){
         int configured=plugin.getConfig().getInt("kingdom-upgrades."+key()+".base-cost."+resources[resource].name().toLowerCase(Locale.ROOT),base[resource]);
-        return (int)Math.min(1000000000L,Math.max(1L,(long)configured*(rank+1)*(rank+1)));
+        double step=plugin.getConfig().getDouble("kingdom-upgrades.cost-step",0.5);
+        if(!Double.isFinite(step)||step<0)step=0.5;
+        return (int)Math.min(1000000000L,Math.max(1L,(long)Math.ceil(configured*(1+rank*step))));
+    }
+    boolean accepts(int resource,Material material){
+        Material required=resources[resource];
+        if(required==Material.WHEAT)return material==Material.WHEAT||material==Material.CARROT||material==Material.POTATO||material==Material.BEETROOT||material==Material.PUMPKIN||material==Material.MELON;
+        if(required==Material.OAK_LOG)return org.bukkit.Tag.LOGS.isTagged(material);
+        return required==material;
+    }
+    String resourceLabel(int resource){return resources[resource]==Material.WHEAT?"Crops":resources[resource]==Material.OAK_LOG?"Logs and stems":resources[resource].name().replace('_',' ');}
+    int advanceFunded(EnhancedMinecraft plugin,Kingdom kingdom){
+        int rank=kingdom.upgradeRank(this),start=rank;int[] progress=kingdom.contributions(this);
+        while(rank<max){
+            boolean funded=true;for(int i=0;i<progress.length;i++)if(progress[i]<cost(plugin,rank,i)){funded=false;break;}
+            if(!funded)break;
+            for(int i=0;i<progress.length;i++)progress[i]-=cost(plugin,rank,i);
+            kingdom.upgradeRanks.put(this,++rank);kingdom.log(label+" reached rank "+rank);
+        }return rank-start;
     }
     String description(int rank){return (percent*rank)+"% "+benefit;}
 }

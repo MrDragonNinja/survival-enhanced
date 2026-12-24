@@ -35,6 +35,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private ProfessionSelection professionSelection;
     private SurvivalRules survivalRules;
     private KingdomProjects kingdomProjects;
+    PlacedBlocks placedBlocks;
+    private ServerStatistics serverStatistics;
+    private HorseRoads horseRoads;
+    void recordStat(String key,long amount){if(serverStatistics!=null)serverStatistics.add(key,amount); }
     private MinerAbilities minerAbilities;
     private KingdomMenu kingdomMenu;
     KingdomUpkeep kingdomUpkeep;
@@ -50,6 +54,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return;
         }
         statManager = new StatManager(this, profiles);
+        placedBlocks=new PlacedBlocks(this);
+        getServer().getPluginManager().registerEvents(placedBlocks,this);
+        horseRoads=new HorseRoads(this);
+        getServer().getPluginManager().registerEvents(horseRoads,this);
         progression = new ProgressionEffects(this);
         getServer().getScheduler().runTaskTimer(this, progression::tick, 1L, 1L);
         try {
@@ -99,6 +107,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
         getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(statManager::refreshOreSpeed), 1L, 1L);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
+        serverStatistics=new ServerStatistics(this,kingdomManager);
+        getServer().getPluginManager().registerEvents(serverStatistics,this);
+        getCommand("serverstats").setExecutor(serverStatistics);
+        getCommand("serverstats").setTabCompleter(serverStatistics);
+        getServer().getScheduler().runTaskTimer(this,serverStatistics::sample,1200L,1200L);
         kingdomProjects = new KingdomProjects(this, kingdomManager);
         getServer().getPluginManager().registerEvents(kingdomProjects, this);
         getServer().getScheduler().runTaskTimer(this, kingdomProjects::tick, 1L, 1L);
@@ -352,6 +365,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         if(amount<=0 || profile.level>=PlayerProfile.MAX_LEVEL) return;
         int oldLevel=profile.level, oldTokens=profile.skillToken;
         profile.addXP(amount);
+        recordStat("professions.xp."+profile.profession.name(),amount);
+        for(int level=oldLevel+1;level<=profile.level;level++)recordStat("professions.levelups."+profile.profession.name()+"_"+level,1);
         progression.xp(player,profile.profession,amount);
         if(profile.level>oldLevel) progression.level(player,profile.profession,oldLevel,profile.level,profile.skillToken-oldTokens,false);
     }
@@ -593,12 +608,14 @@ public final class EnhancedMinecraft extends JavaPlugin {
         if (blacksmith != null) blacksmith.shutdown();
         if (minerAbilities != null) minerAbilities.shutdown();
         if (kingdomProjects != null) kingdomProjects.shutdown();
+        if(horseRoads!=null)horseRoads.shutdown();
         if (hellraiser != null) hellraiser.shutdown();
         if (kingdomUpkeep != null) kingdomUpkeep.tick();
         if (statManager != null) {
             getServer().getOnlinePlayers().forEach(statManager::clearAppliedModifiers);
         }
         savePlayerData();
+        if(serverStatistics!=null)serverStatistics.sample();
         getLogger().info("Plugin has stopped!");
     }
 

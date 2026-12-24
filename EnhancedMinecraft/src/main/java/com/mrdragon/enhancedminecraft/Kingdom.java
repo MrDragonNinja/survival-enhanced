@@ -15,6 +15,7 @@ public class Kingdom {
     final KingdomTreasury treasury = new KingdomTreasury();
     final java.util.EnumMap<KingdomUpgrade,Integer> upgradeRanks = new java.util.EnumMap<>(KingdomUpgrade.class);
     final java.util.EnumMap<KingdomUpgrade,int[]> upgradeContributions = new java.util.EnumMap<>(KingdomUpgrade.class);
+    final java.util.EnumMap<KingdomUpgrade,Long> upgradeStarted = new java.util.EnumMap<>(KingdomUpgrade.class);
     int upgradeRank(KingdomUpgrade upgrade) { return upgradeRanks.getOrDefault(upgrade,0); }
     int[] contributions(KingdomUpgrade upgrade) { return upgradeContributions.computeIfAbsent(upgrade,u->new int[u.resources.length]); }
 

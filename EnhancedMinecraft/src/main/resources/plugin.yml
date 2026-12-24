@@ -18,3 +18,11 @@ commands:
   hellraiser:
     description: Manage the Hellraiser
     usage: /hellraiser
+  serverstats:
+    description: View and export server statistics
+    usage: /serverstats [export]
+    permission: enhancedminecraft.serverstats
+permissions:
+  enhancedminecraft.serverstats:
+    description: Access server statistics
+    default: op

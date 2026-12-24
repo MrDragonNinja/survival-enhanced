@@ -174,6 +174,7 @@ public class PlayerListener implements Listener {
         for (Item item : event.getItems()) {
             ItemStack stack = item.getItemStack();
             if (stack.getType() == expectedDrop) {
+                ((EnhancedMinecraft)plugin).recordStat("resources.bonus."+expectedDrop.name(),multiplier-1);
                 int total = stack.getAmount() + multiplier - 1;
                 stack.setAmount(Math.min(stack.getMaxStackSize(), total));
                 item.setItemStack(stack);
