@@ -21,7 +21,7 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public final class CharacterMenu implements Listener {
-    private static final int HEAD = 13, RETIRE = 29, STATS = 31, SKILLS = 33, TRAITS = 40, BACK = 49;
+    private static final int HEAD = 13, SMITH_HEAD = 12, FORGE = 14, RETIRE = 29, STATS = 31, SKILLS = 33, TRAITS = 40, BACK = 49;
     private static final long WAIT = TimeUnit.SECONDS.toNanos(5), EXPIRE = TimeUnit.SECONDS.toNanos(20);
     private final EnhancedMinecraft plugin;
     private final StatManager stats;
@@ -74,16 +74,15 @@ public final class CharacterMenu implements Listener {
         lore.add(text("<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())));
         lore.add(text("<gray>Skill tokens: <white>" + profile.skillToken));
         lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
-        lore.add(Component.empty());
-        lore.add(text("<gray>Mining speed bonus: <green>" + percent(player, Stat.MINING_SPEED)));
-        lore.add(text("<gray>XP gain bonus: <green>" + percent(player, Stat.XP_GAIN)));
-        lore.add(text("<gray>Ore mining speed: <green>" + percent(player, Stat.ORE_MINING_SPEED)));
-        lore.add(text("<gray>Pickaxe durability saving: <green>" + percent(player, Stat.PICKAXE_DURABILITY)));
-        if (stats.getBonus(player, Stat.MINING_FORTUNE) > 0) lore.add(text("<gray>Mining fortune: <green>" + percent(player, Stat.MINING_FORTUNE)));
-        if (stats.getBonus(player, Stat.TRIPLE_ORE_CHANCE) > 0) lore.add(text("<gray>Triple ore chance: <green>" + percent(player, Stat.TRIPLE_ORE_CHANCE)));
-        if (stats.getBonus(player, Stat.QUADRUPLE_ORE_CHANCE) > 0) lore.add(text("<gray>Quadruple ore chance: <green>" + percent(player, Stat.QUADRUPLE_ORE_CHANCE)));
-        if (stats.getBonus(player, Stat.LAVA_RESISTANCE) > 0) lore.add(text("<gray>Lava resistance: <green>" + percent(player, Stat.LAVA_RESISTANCE)));
-        if (stats.getBonus(player, Stat.MINECART_SPEED) > 0) lore.add(text("<gray>Minecart speed: <green>" + percent(player, Stat.MINECART_SPEED)));
+        List<String> bonuses=new ArrayList<>();
+        for(Stat stat:Stat.values()) {
+            String line=stats.displayBonus(player,stat);
+            if(!line.isEmpty()) bonuses.add(line);
+        }
+        if(!bonuses.isEmpty()) {
+            lore.add(Component.empty());
+            for(String line:bonuses) lore.add(text(line));
+        }
         meta.lore(lore);
         item.setItemMeta(meta);
         return item;
@@ -91,14 +90,17 @@ public final class CharacterMenu implements Listener {
 
     private void render(Player player, CharacterMenuHolder holder) {
         Inventory inv = holder.getInventory();
-        inv.setItem(HEAD, head(player, holder.profile));
+        boolean smithOverview = !holder.details && holder.profile.profession == Profession.BLACKSMITH;
+        inv.setItem(smithOverview ? SMITH_HEAD : HEAD, head(player, holder.profile));
+        if (smithOverview) inv.setItem(FORGE, item(Material.ANVIL, "<gold>Forge", "<gray>Forge high-quality equipment and enchantments.", "<green>Click to open!"));
         if (holder.details) {
-            inv.setItem(29, item(Material.IRON_PICKAXE, "<gold>Mining Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MINING_SPEED)));
-            inv.setItem(33, item(Material.REDSTONE, "<gold>Ore Mining Speed", "<gray>Ore-only bonus: <white>" + percent(player, Stat.ORE_MINING_SPEED)));
-            inv.setItem(31, item(Material.EMERALD, "<gold>Pickaxe Durability", "<gray>Chance to save durability: <white>" + percent(player, Stat.PICKAXE_DURABILITY)));
-            inv.setItem(38, item(Material.FEATHER, "<gold>Movement Speed", "<gray>Plugin bonus: <white>" + percent(player, Stat.MOVEMENT_SPEED)));
-            inv.setItem(40, item(Material.IRON_SWORD, "<gold>Attack Damage", "<gray>Plugin bonus: <white>" + percent(player, Stat.ATTACK_DAMAGE)));
-            inv.setItem(42, item(Material.GOLDEN_APPLE, "<gold>Maximum Health", "<gray>Bonus hearts: <white>" + stats.getBonus(player, Stat.MAX_HEALTH) / 2));
+            Stat[] displayed={Stat.MINING_SPEED,Stat.ORE_MINING_SPEED,Stat.PICKAXE_DURABILITY,Stat.MOVEMENT_SPEED,Stat.ATTACK_DAMAGE,Stat.MAX_HEALTH,Stat.XP_GAIN,Stat.MINING_FORTUNE,Stat.TRIPLE_ORE_CHANCE,Stat.QUADRUPLE_ORE_CHANCE,Stat.LAVA_RESISTANCE,Stat.MINECART_SPEED};
+            Material[] icons={Material.IRON_PICKAXE,Material.REDSTONE,Material.EMERALD,Material.FEATHER,Material.IRON_SWORD,Material.GOLDEN_APPLE,Material.EXPERIENCE_BOTTLE,Material.DIAMOND,Material.IRON_ORE,Material.DIAMOND_ORE,Material.MAGMA_CREAM,Material.MINECART};
+            int[] slots={19,21,23,25,28,30,32,34,37,39,41,43};
+            for(int i=0;i<displayed.length;i++) {
+                String line=stats.displayBonus(player,displayed[i]);
+                if(!line.isEmpty()) inv.setItem(slots[i],item(icons[i],line));
+            }
             inv.setItem(BACK, item(Material.ARROW, "<yellow>Back"));
         } else {
             inv.setItem(STATS, item(Material.BOOK, "<gold>Statistics", "<gray>View your character stats.", "<green>Click to open!"));
@@ -145,10 +147,13 @@ public final class CharacterMenu implements Listener {
             if (slot == BACK) navigate(player, holder, () -> open(player));
             return;
         }
-        if (slot == STATS) {
+        if (slot == FORGE && holder.profile.profession == Profession.BLACKSMITH) {
+            navigate(player, holder, () -> plugin.blacksmith.open(player));
+        } else if (slot == STATS) {
             navigate(player, holder, () -> open(player, true));
         } else if (slot == SKILLS) {
             if (holder.profile.profession == Profession.MINER) navigate(player, holder, () -> miner.open(player, holder.profile));
+            else if (holder.profile.profession == Profession.BLACKSMITH) navigate(player, holder, () -> plugin.blacksmith.openTree(player));
             else player.sendMessage(text("<gray>Your skill tree is not implemented yet."));
         } else if (slot == TRAITS) {
             navigate(player, holder, () -> plugin.openTraits(player));

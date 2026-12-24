@@ -27,9 +27,18 @@ public class PlayerProfile {
         while (level < MAX_LEVEL && xp >= calculateRequiredXP()) {
             xp -= calculateRequiredXP();
             level ++;
-            if (skillToken < Integer.MAX_VALUE) skillToken++;
+            skillToken = (int)Math.min(Integer.MAX_VALUE, (long)skillToken + tokensAtLevel(profession, level));
         }
         if (level >= MAX_LEVEL) xp = 0;
+    }
+
+    static int tokensAtLevel(Profession profession, int level) {
+        if (profession != Profession.MINER) return 1;
+        return switch(level) { case 5, 15 -> 2; case 10, 20 -> 3; default -> 1; };
+    }
+
+    static int bonusTokensThrough(int level) {
+        return (level>=5?1:0)+(level>=10?2:0)+(level>=15?1:0)+(level>=20?2:0);
     }
 
     public int getSkillLevel(String skillID) {

@@ -145,12 +145,7 @@ public class PlayerListener implements Listener {
             double adjusted = earnedXP * (1 + statManager.getBonus(player, Stat.XP_GAIN));
             earnedXP = (int) Math.floor(adjusted);
             if (Math.random() < adjusted - earnedXP) earnedXP++;
-            int pastLevel = profile.level;
-            player.sendMessage("Earned +" + earnedXP + " XP!");
-            profile.addXP(earnedXP);
-            if (profile.level > pastLevel) {
-                player.sendMessage("Level up! You are now Miner level " + profile.level);
-            }
+            ((EnhancedMinecraft)plugin).awardProfessionXP(player,profile,earnedXP);
         }
     }
 

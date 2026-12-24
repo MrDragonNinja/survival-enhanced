@@ -55,6 +55,27 @@ public final class StatManager {
         };
     }
 
+    public String displayBonus(Player player, Stat stat) {
+        double bonus=getBonus(player,stat);
+        if(Math.abs(bonus)<1e-9) return "";
+        String label=switch(stat) {
+            case MINING_SPEED -> "Mining speed bonus";
+            case ORE_MINING_SPEED -> "Ore mining speed";
+            case PICKAXE_DURABILITY -> "Pickaxe durability saving";
+            case MINING_FORTUNE -> "Mining fortune";
+            case TRIPLE_ORE_CHANCE -> "Triple ore chance";
+            case QUADRUPLE_ORE_CHANCE -> "Quadruple ore chance";
+            case LAVA_RESISTANCE -> "Lava resistance";
+            case MINECART_SPEED -> "Minecart speed";
+            case MOVEMENT_SPEED -> "Movement speed";
+            case ATTACK_DAMAGE -> "Attack damage";
+            case XP_GAIN -> "XP gain bonus";
+            case MAX_HEALTH -> "Maximum health (hearts)";
+        };
+        String value=String.format(java.util.Locale.ROOT,stat==Stat.MAX_HEALTH?"%+.1f":"%+.1f%%",stat==Stat.MAX_HEALTH?bonus/2:bonus*100);
+        return "<gray>"+label+": "+(bonus>0?"<green>":"<red>")+value;
+    }
+
     static double getSkillBonus(PlayerProfile profile, Stat stat) {
         if (profile == null) return 0;
         List<Skill> skills = switch (profile.profession) {

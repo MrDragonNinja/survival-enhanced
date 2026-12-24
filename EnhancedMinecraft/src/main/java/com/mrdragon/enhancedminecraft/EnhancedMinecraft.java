@@ -22,11 +22,13 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     private final MiniMessage mm = MiniMessage.miniMessage();
     private StatManager statManager;
+    private ProgressionEffects progression;
     private Hellraiser hellraiser;
 
     boolean isHellraiser(UUID id) { return hellraiser != null && hellraiser.isActive(id); }
     private MinerSkillTree minerSkillTree;
     private CharacterMenu characterMenu;
+    BlacksmithForge blacksmith;
     private TraitMenu traitMenu;
     boolean dataLoadedSuccessfully = false;
     private KingdomManager kingdomManager;
@@ -46,6 +48,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return;
         }
         statManager = new StatManager(this, profiles);
+        progression = new ProgressionEffects(this);
+        getServer().getScheduler().runTaskTimer(this, progression::tick, 1L, 1L);
         try {
             hellraiser = new Hellraiser(this, statManager);
         } catch (Exception e) {
@@ -57,6 +61,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, hellraiser::tick, 1L, 20L);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
+        blacksmith = new BlacksmithForge(this, statManager, characterMenu::open);
+        getServer().getPluginManager().registerEvents(blacksmith, this);
+        getServer().getScheduler().runTaskTimer(this, blacksmith::tick, 1L, 1L);
         kingdomManager = new KingdomManager();
         kingdomStorage = new KingdomStorage(new File(getDataFolder(), "kingdoms.yml"));
         try {
@@ -132,6 +139,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             playerData.set(path + "level", profile.level);
             playerData.set(path + "xp", profile.xp);
             playerData.set(path + "skillToken", profile.skillToken);
+            playerData.set(path + "minerTokenSchedule", 1);
             playerData.set(path + "traitsConfirmed", profile.traitsConfirmed);
             playerData.set(path + "traits", new java.util.ArrayList<>(profile.traits));
             ConfigurationSection skillSection = playerData.createSection(path + "skills");
@@ -273,6 +281,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 }
             }
             if (savedProfession == Profession.MINER) {
+                if (players.getInt(playerID + ".minerTokenSchedule", 0) < 1) savedProfile.skillToken = (int)Math.min(Integer.MAX_VALUE, (long)savedProfile.skillToken + PlayerProfile.bonusTokensThrough(savedProfile.level));
                 int refund = Math.min(5, savedProfile.getSkillLevel("mining_speed")) + Math.min(5, savedProfile.getSkillLevel("mining_fortune"));
                 savedProfile.skills.remove("mining_speed");
                 savedProfile.skills.remove("mining_fortune");
@@ -318,8 +327,57 @@ public final class EnhancedMinecraft extends JavaPlugin {
         return owner == null || !kingdomUpkeep.protectedLand(owner) || owner.hasPermission(player.getUniqueId(), KingdomPermission.BREAK_BLOCKS);
     }
 
+    void awardProfessionXP(Player player, PlayerProfile profile, int amount) {
+        if(amount<=0 || profile.level>=PlayerProfile.MAX_LEVEL) return;
+        int oldLevel=profile.level, oldTokens=profile.skillToken;
+        profile.addXP(amount);
+        progression.xp(player,profile.profession,amount);
+        if(profile.level>oldLevel) progression.level(player,profile.profession,oldLevel,profile.level,profile.skillToken-oldTokens,false);
+    }
+
+    private boolean previewProgression(CommandSender sender, String[] args) {
+        if(!(sender instanceof Player player)) { sender.sendMessage("Run this preview in game."); return true; }
+        try {
+            if(args.length==4 && args[2].equalsIgnoreCase("xp")) {
+                int amount=Integer.parseInt(args[3]); if(amount<1 || amount>100000) throw new IllegalArgumentException();
+                PlayerProfile profile=profiles.get(player.getUniqueId());
+                progression.xp(player,profile==null?Profession.MINER:profile.profession,amount);
+                return true;
+            }
+            if(args.length==4 && args[2].equalsIgnoreCase("sound")) {
+                progression.previewSound(player,args[3].toLowerCase(Locale.ROOT));
+                return true;
+            }
+            if((args.length==4 || args.length==5) && args[2].equalsIgnoreCase("levelsound")) {
+                Profession profession=Profession.valueOf(args[3].toUpperCase(Locale.ROOT));
+                int level=args.length==5?Integer.parseInt(args[4]):2;
+                if(level<2 || level>PlayerProfile.MAX_LEVEL) throw new IllegalArgumentException();
+                progression.levelSound(player,profession,level);
+                return true;
+            }
+            if((args.length==5 || args.length==6) && args[2].equalsIgnoreCase("animation")) {
+                Profession profession=Profession.valueOf(args[3].toUpperCase(Locale.ROOT));
+                int level=args.length==6?Integer.parseInt(args[5]):2;
+                if(level<2 || level>PlayerProfile.MAX_LEVEL) throw new IllegalArgumentException();
+                progression.animation(player,profession,level,args[4].toLowerCase(Locale.ROOT));
+                return true;
+            }
+            if(args.length==5 && args[2].equalsIgnoreCase("levelup")) {
+                Profession profession=Profession.valueOf(args[3].toUpperCase(Locale.ROOT)); int level=Integer.parseInt(args[4]);
+                if(level<2 || level>PlayerProfile.MAX_LEVEL) throw new IllegalArgumentException();
+                progression.level(player,profession,level-1,level,PlayerProfile.tokensAtLevel(profession,level),true);
+                return true;
+            }
+        } catch(IllegalArgumentException ignored) { }
+        sender.sendMessage("/class admin test xp <amount> | levelup <profession> <2-20>");
+        sender.sendMessage("/class admin test sound <tap|chime|layered>");
+        sender.sendMessage("/class admin test levelsound <profession> [level]");
+        sender.sendMessage("/class admin test animation <profession> <ring|spiral|burst|aura|combined> [level]"); return true;
+    }
+
     private boolean classAdmin(CommandSender sender, String[] args) {
         if (!sender.isOp()) { sender.sendMessage("Only operators can use class admin commands."); return true; }
+        if(args.length>=2 && args[1].equalsIgnoreCase("test")) return previewProgression(sender,args);
         if (args.length != 4 || !List.of("tokens", "level", "xp").contains(args[1].toLowerCase(Locale.ROOT))) {
             sender.sendMessage("Usage: /class admin <tokens|level|xp> <player> <amount>"); return true;
         }
@@ -338,7 +396,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             }
             case "level" -> {
                 if (amount < oldLevel || amount > PlayerProfile.MAX_LEVEL) { sender.sendMessage("Level must be between current level and " + PlayerProfile.MAX_LEVEL + "."); return true; }
-                profile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) oldTokens + amount - oldLevel);
+                profile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) oldTokens + amount - oldLevel + (profile.profession == Profession.MINER ? PlayerProfile.bonusTokensThrough(amount)-PlayerProfile.bonusTokensThrough(oldLevel) : 0));
                 profile.level = amount;
                 if (amount != oldLevel) profile.xp = 0;
             }
@@ -349,6 +407,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
             sender.sendMessage("Could not save character changes."); return true;
         }
         statManager.refresh(target);
+        if(args[1].equalsIgnoreCase("xp") && oldLevel<PlayerProfile.MAX_LEVEL) progression.xp(target,profile.profession,amount);
+        if(profile.level>oldLevel) progression.level(target,profile.profession,oldLevel,profile.level,profile.skillToken-oldTokens,false);
         String result = target.getName() + ": level " + profile.level + ", XP " + profile.xp + ", skill tokens " + profile.skillToken;
         sender.sendMessage(result);
         if (!sender.equals(target)) target.sendMessage(result);
@@ -381,22 +441,23 @@ public final class EnhancedMinecraft extends JavaPlugin {
             characterMenu.open(player);
         } else if (args.length == 1 && args[0].equalsIgnoreCase("traits")) {
             openTraits(player);
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("forge")) {
+            blacksmith.open(player);
         } else if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
             if (profile == null) {
                 player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
                 return true;
             }
-            player.sendMessage(mm.deserialize(
-                    "<gold>-----Profession Statistics-----\n"
-                            + "<gray>Profession: <aqua>" + profile.profession
-                            + "\n<gray>Level: <green>" + profile.level
-                            + "\n<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())
-                            + "\n<gray>Skill tokens: <white>" + profile.skillToken
-                            + "\n<gray>Mining speed bonus: <green>" + formatPercent(statManager.getBonus(player, Stat.MINING_SPEED))
-                            + "\n<gray>Ore mining speed: <green>" + formatPercent(statManager.getBonus(player, Stat.ORE_MINING_SPEED))
-                            + "\n<gray>Pickaxe durability saving: <green>" + formatPercent(statManager.getBonus(player, Stat.PICKAXE_DURABILITY))
-                            + "\n<gray>Mining fortune: <green>" + formatPercent(statManager.getBonus(player, Stat.MINING_FORTUNE))
-            ));
+            StringBuilder message=new StringBuilder("<gold>-----Profession Statistics-----\n"
+                    + "<gray>Profession: <aqua>" + profile.profession
+                    + "\n<gray>Level: <green>" + profile.level
+                    + "\n<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())
+                    + "\n<gray>Skill tokens: <white>" + profile.skillToken);
+            for(Stat stat:Stat.values()) {
+                String line=statManager.displayBonus(player,stat);
+                if(!line.isEmpty()) message.append("\n").append(line);
+            }
+            player.sendMessage(mm.deserialize(message.toString()));
         } else if (args.length == 1 && args[0].equalsIgnoreCase("skills")) {
             if (profile == null) {
                 player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
@@ -404,6 +465,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
             }
             if (profile.profession == Profession.MINER) {
                 minerSkillTree.open(player, profile);
+            } else if (profile.profession == Profession.BLACKSMITH) {
+                blacksmith.openTree(player);
             } else {
                 player.sendMessage(mm.deserialize("<gray>Your skill tree is not implemented yet."));
             }
@@ -465,12 +528,26 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return List.of();
         }
         if (args.length == 1) {
-            return sender.isOp() ? List.of("select", "stats", "skills", "traits", "admin") : List.of("select", "stats", "skills", "traits");
+            return sender.isOp() ? List.of("select", "stats", "skills", "traits", "forge", "admin") : List.of("select", "stats", "skills", "traits", "forge");
         } else if (sender.isOp() && args.length > 0 && args[0].equalsIgnoreCase("admin")) {
-            if (args.length == 2) return List.of("tokens", "level", "xp").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            if (args.length == 2) return List.of("tokens", "level", "xp", "test").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
+            if(args.length>=3 && args[1].equalsIgnoreCase("test")) {
+                String test=args[2].toLowerCase(Locale.ROOT);
+                List<String> choices=List.of();
+                if(args.length==3) choices=List.of("xp","levelup","sound","levelsound","animation");
+                else if(args.length==4) choices=switch(test) {
+                    case "xp" -> List.of("5","15","50","100");
+                    case "sound" -> List.of("tap","chime","layered");
+                    case "levelup","levelsound","animation" -> List.of("miner","blacksmith","farmer","warrior");
+                    default -> List.of();
+                };
+                else if(args.length==5 && test.equals("animation")) choices=List.of("ring","spiral","burst","aura","combined");
+                else if((args.length==5 && (test.equals("levelup")||test.equals("levelsound")))||(args.length==6 && test.equals("animation"))) choices=List.of("2","5","10","15","20");
+                return choices.stream().filter(v->v.startsWith(args[args.length-1].toLowerCase(Locale.ROOT))).toList();
+            }
             if (args.length == 3) return getServer().getOnlinePlayers().stream().map(Player::getName).filter(v -> v.toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))).toList();
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
-            return List.of("miner", "farmer", "warrior");
+            return List.of("miner", "farmer", "warrior", "blacksmith");
         }
         return List.of();
 
@@ -503,6 +580,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (blacksmith != null) blacksmith.shutdown();
         if (minerAbilities != null) minerAbilities.shutdown();
         if (minerMinecartSpeed != null) minerMinecartSpeed.shutdown();
         if (hellraiser != null) hellraiser.shutdown();
