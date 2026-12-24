@@ -6,9 +6,6 @@ import net.kyori.adventure.text.minimessage.MiniMessage;
 import net.kyori.adventure.title.Title;
 import org.bukkit.*;
 import org.bukkit.entity.Player;
-import org.bukkit.Bukkit;
-import org.bukkit.plugin.Plugin;
-import org.bukkit.plugin.java.JavaPlugin;
 
 final class ProgressionEffects {
     private final EnhancedMinecraft plugin;
@@ -41,94 +38,49 @@ final class ProgressionEffects {
             if(tick%10==0) display(p,n);
         }
     }
-    private void sound(Player p, long amount) {
-        Plugin plugin = JavaPlugin.getProvidingPlugin(getClass());
-
-        if (amount < 5) {
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.35f, 1.0f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.25f, 1.26f);
-            }, 2L);
-
-        } else if (amount < 15) {
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.45f, 1.0f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.4f, 1.26f);
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.3f, 1.5f);
-            }, 2L);
-
-        } else if (amount < 40) {
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.5f, 1.0f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.45f, 1.26f);
-            }, 2L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.45f, 1.5f);
-                p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.6f, 1.2f);
-            }, 4L);
-
-        } else if (amount < 100) {
-            float volume = amount < 80 ? 0.5f : 0.7f;
-
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, volume, 1.0f);
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.2f, 0.5f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, volume, 1.26f);
-            }, 2L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, volume, 1.5f);
-            }, 4L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.4f, 2.0f);
-                p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, volume, 1.5f);
-            }, 7L);
-
-        } else if (amount < 200) {
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.5f);
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.6f, 1.0f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.6f, 1.19f);
-            }, 3L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_CHIME, 0.65f, 1.5f);
-            }, 6L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.55f, 0.75f);
-                p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.8f, 0.75f);
-            }, 9L);
-
-        } else {
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASEDRUM, 0.6f, 0.5f);
-            p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.65f, 0.5f);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.65f, 0.75f);
-            }, 3L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_HARP, 0.65f, 0.89f);
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.4f, 0.595f);
-            }, 6L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.7f, 1.125f);
-            }, 9L);
-
-            Bukkit.getScheduler().runTaskLater(plugin, () -> {
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BELL, 0.6f, 0.75f);
-                p.playSound(p.getLocation(), Sound.BLOCK_AMETHYST_BLOCK_CHIME, 0.9f, 0.75f);
-                p.playSound(p.getLocation(), Sound.BLOCK_NOTE_BLOCK_BASS, 0.5f, 0.5f);
-            }, 13L);
+    private void playXp(Player p,long delay,Sound sound,float volume,float pitch) {
+        if(delay==0){p.playSound(p.getLocation(),sound,volume,pitch);return;}
+        World world=p.getWorld();
+        Bukkit.getScheduler().runTaskLater(plugin,()->{if(valid(p,world))p.playSound(p.getLocation(),sound,volume,pitch);},delay);
+    }
+    private void sound(Player p,long amount) {
+        if(amount<5){
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_HARP,0.35f,1.0f);
+            playXp(p,2,Sound.BLOCK_NOTE_BLOCK_CHIME,0.25f,1.26f);
+        }else if(amount<15){
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_HARP,0.45f,1.0f);
+            playXp(p,2,Sound.BLOCK_NOTE_BLOCK_HARP,0.4f,1.26f);
+            playXp(p,2,Sound.BLOCK_NOTE_BLOCK_CHIME,0.3f,1.5f);
+        }else if(amount<40){
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_HARP,0.5f,1.0f);
+            playXp(p,2,Sound.BLOCK_NOTE_BLOCK_HARP,0.45f,1.26f);
+            playXp(p,4,Sound.BLOCK_NOTE_BLOCK_CHIME,0.45f,1.5f);
+            playXp(p,4,Sound.BLOCK_AMETHYST_BLOCK_CHIME,0.6f,1.2f);
+        }else if(amount<100){
+            float volume=amount<80?0.5f:0.7f;
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_HARP,volume,1.0f);
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_BASS,0.2f,0.5f);
+            playXp(p,2,Sound.BLOCK_NOTE_BLOCK_HARP,volume,1.26f);
+            playXp(p,4,Sound.BLOCK_NOTE_BLOCK_CHIME,volume,1.5f);
+            playXp(p,7,Sound.BLOCK_NOTE_BLOCK_BELL,0.4f,2.0f);
+            playXp(p,7,Sound.BLOCK_AMETHYST_BLOCK_CHIME,volume,1.5f);
+        }else if(amount<200){
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_BASS,0.5f,0.5f);
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_HARP,0.6f,1.0f);
+            playXp(p,3,Sound.BLOCK_NOTE_BLOCK_HARP,0.6f,1.19f);
+            playXp(p,6,Sound.BLOCK_NOTE_BLOCK_CHIME,0.65f,1.5f);
+            playXp(p,9,Sound.BLOCK_NOTE_BLOCK_BELL,0.55f,0.75f);
+            playXp(p,9,Sound.BLOCK_AMETHYST_BLOCK_CHIME,0.8f,0.75f);
+        }else{
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_BASEDRUM,0.6f,0.5f);
+            playXp(p,0,Sound.BLOCK_NOTE_BLOCK_BASS,0.65f,0.5f);
+            playXp(p,3,Sound.BLOCK_NOTE_BLOCK_HARP,0.65f,0.75f);
+            playXp(p,6,Sound.BLOCK_NOTE_BLOCK_HARP,0.65f,0.89f);
+            playXp(p,6,Sound.BLOCK_NOTE_BLOCK_BASS,0.4f,0.595f);
+            playXp(p,9,Sound.BLOCK_NOTE_BLOCK_BELL,0.7f,1.125f);
+            playXp(p,13,Sound.BLOCK_NOTE_BLOCK_BELL,0.6f,0.75f);
+            playXp(p,13,Sound.BLOCK_AMETHYST_BLOCK_CHIME,0.9f,0.75f);
+            playXp(p,13,Sound.BLOCK_NOTE_BLOCK_BASS,0.5f,0.5f);
         }
     }
     void previewSound(Player p,String style) {

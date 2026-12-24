@@ -53,7 +53,8 @@ final class KingdomUpkeep {
     }
 
     private double positive(double v,double fallback) { return Double.isFinite(v)&&v>0?v:fallback; }
-    double[] cost(int chunks) {
+    double[] cost(Kingdom kingdom) {
+        int chunks=kingdom.getClaims().size();
         double[] result=new double[3];
         int lower=free;
         for(int i=0;i<5;i++) {
@@ -62,6 +63,7 @@ final class KingdomUpkeep {
             for(int j=0;j<3;j++) result[j]+=count*rates[i][j];
             lower=Math.max(lower,upper);
         }
+        for(int j=0;j<3;j++) result[j]*=1-0.05*kingdom.upgradeRank(KingdomUpgrade.INFRASTRUCTURE);
         return result;
     }
     boolean canClaim(Kingdom k) { return !k.treasury.unpaid() || k.treasury.overdue<claimGrace; }
@@ -75,7 +77,7 @@ final class KingdomUpkeep {
     String next(Kingdom k) { return String.format(Locale.ROOT,"%.1f hours",Math.max(0,interval-k.treasury.elapsed)/3600); }
     String coverage(Kingdom k) {
         if(k.treasury.unpaid()) return "Unpaid upkeep";
-        double[] cost=cost(k.getClaims().size());
+        double[] cost=cost(k);
         double cycles=Double.POSITIVE_INFINITY;
         for(int i=0;i<3;i++) if(cost[i]>0) cycles=Math.min(cycles,Math.max(0,k.treasury.balance[i]-k.treasury.debt[i]-k.treasury.accrued[i])/cost[i]);
         return Double.isInfinite(cycles)?"No recurring upkeep":"Approx. "+String.format(Locale.ROOT,"%.1f hours",cycles*interval/3600)+" of additional upkeep covered";
@@ -90,7 +92,7 @@ final class KingdomUpkeep {
             if(k.getClaims().isEmpty()&&!k.treasury.unpaid()&&java.util.Arrays.stream(k.treasury.accrued).allMatch(v->v==0)) continue;
             before.put(k,k.treasury.copy());
             var t=before.get(k);
-            k.treasury.advance(seconds,interval,cost(k.getClaims().size()));
+            k.treasury.advance(seconds,interval,cost(k));
             String paid="";
             for(int i=0;i<3;i++) if(t.balance[i]>k.treasury.balance[i]) paid+=(paid.isEmpty()?"":", ")+(t.balance[i]-k.treasury.balance[i])+" "+NAMES[i];
             if(!paid.isEmpty() || t.unpaid()!=k.treasury.unpaid()) {
@@ -108,7 +110,7 @@ final class KingdomUpkeep {
             if(t.unpaid()!=k.treasury.unpaid() || (t.overdue<86400&&k.treasury.overdue>=86400) || (t.overdue<claimGrace&&k.treasury.overdue>=claimGrace) || (t.overdue<protectionGrace&&k.treasury.overdue>=protectionGrace)) {
                 for(var id:k.getMembers()) { Player p=plugin.getServer().getPlayer(id); if(p!=null) p.sendMessage("Kingdom upkeep: "+status(k)); }
             } else if (k.treasury.elapsed < t.elapsed && !k.treasury.unpaid()) {
-                double[] cost=cost(k.getClaims().size());
+                double[] cost=cost(k);
                 boolean low=false;
                 for(int i=0;i<3;i++) if(cost[i]>0 && k.treasury.balance[i]<Math.floor(cost[i]+k.treasury.debt[i]+1e-9)) low=true;
                 if(low) for(var id:k.getMembers()) { Player p=plugin.getServer().getPlayer(id); if(p!=null) p.sendMessage("Kingdom treasury is low. Use /kingdom to deposit resources."); }

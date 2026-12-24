@@ -1,0 +1,113 @@
+package com.mrdragon.enhancedminecraft;
+
+import io.papermc.paper.datacomponent.DataComponentTypes;
+import org.bukkit.*;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.entity.*;
+import org.bukkit.event.*;
+import org.bukkit.event.enchantment.*;
+import org.bukkit.event.entity.*;
+import org.bukkit.event.block.CrafterCraftEvent;
+import org.bukkit.event.inventory.*;
+import org.bukkit.event.player.*;
+import org.bukkit.event.world.LootGenerateEvent;
+import org.bukkit.inventory.*;
+import org.bukkit.inventory.meta.*;
+import org.bukkit.inventory.meta.Damageable;
+
+final class SurvivalRules implements Listener {
+    private final EnhancedMinecraft plugin;
+    SurvivalRules(EnhancedMinecraft plugin){
+        this.plugin=plugin;
+        var config=plugin.getConfig();
+        config.addDefault("survival.food.hunger-multiplier",0.6);
+        config.addDefault("survival.food.saturation-multiplier",0.6);
+        config.addDefault("survival.food.exempt-at-or-below",2);
+        config.addDefault("survival.disable-mending",true);
+        config.addDefault("survival.disable-enchanting-table",true);
+        config.addDefault("survival.slow-natural-regeneration",true);
+        config.addDefault("survival.material-repairs.enabled",true);
+        config.addDefault("survival.material-repairs.normal-fraction",0.10);
+        config.addDefault("survival.material-repairs.blacksmith-fraction",0.25);
+        config.options().copyDefaults(true);plugin.saveConfig();
+    }
+    private boolean disableMending(){return plugin.getConfig().getBoolean("survival.disable-mending",true);}
+    private boolean disableTable(){return plugin.getConfig().getBoolean("survival.disable-enchanting-table",true);}
+    private double factor(String path,double fallback){double n=plugin.getConfig().getDouble(path,fallback);return Double.isFinite(n)?Math.max(0,Math.min(1,n)):fallback;}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void food(FoodLevelChangeEvent e){
+        if(!(e.getEntity() instanceof Player p)||e.getItem()==null)return;
+        var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null||food.nutrition()<=plugin.getConfig().getInt("survival.food.exempt-at-or-below",2))return;
+        int before=p.getFoodLevel(); float saturation=p.getSaturation();
+        int restored=Math.max(1,(int)Math.round(food.nutrition()*factor("survival.food.hunger-multiplier",0.6)));
+        e.setFoodLevel(Math.min(e.getFoodLevel(),before+restored));
+        float vanillaSaturation=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation());
+        float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.6));
+        float difference=Math.max(0,vanillaSaturation-adjusted);
+        if(difference>0)Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||p.isDead())return;p.setSaturation(Math.max(0,p.getSaturation()-difference));p.sendHealthUpdate();});
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void mend(PlayerItemMendEvent e){if(disableMending())e.setCancelled(true);}
+    private boolean strip(ItemStack item){
+        if(item==null||item.getType().isAir()||!item.hasItemMeta())return false;
+        ItemMeta meta=item.getItemMeta();boolean changed=meta.removeEnchant(Enchantment.MENDING);
+        if(meta instanceof EnchantmentStorageMeta book)changed=book.removeStoredEnchant(Enchantment.MENDING)||changed;
+        if(changed)item.setItemMeta(meta);return changed;
+    }
+    @EventHandler public void loot(LootGenerateEvent e){if(disableMending())e.getLoot().forEach(this::strip);}
+    @EventHandler public void mobLoot(EntityDeathEvent e){if(disableMending())e.getDrops().forEach(this::strip);}
+    @EventHandler public void spawn(ItemSpawnEvent e){if(disableMending()){ItemStack stack=e.getEntity().getItemStack();if(strip(stack))e.getEntity().setItemStack(stack);}}
+    @EventHandler public void fish(PlayerFishEvent e){if(disableMending()&&e.getCaught() instanceof Item item){ItemStack stack=item.getItemStack();if(strip(stack))item.setItemStack(stack);}}
+    @EventHandler public void trade(VillagerAcquireTradeEvent e){if(disableMending()){ItemStack result=e.getRecipe().getResult();if(strip(result))e.setCancelled(true);}}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void open(InventoryOpenEvent e){
+        if(disableTable()&&e.getInventory().getType()==InventoryType.ENCHANTING){e.setCancelled(true);e.getPlayer().sendMessage("Enchanting tables are disabled. Visit a Blacksmith.");return;}
+        if(e.getView() instanceof org.bukkit.inventory.view.AnvilView anvil && plugin.getConfig().getBoolean("survival.material-repairs.enabled",true))anvil.setMaximumRepairCost(Integer.MAX_VALUE);
+        if(disableMending() && (e.getInventory().getHolder() instanceof org.bukkit.block.BlockState || e.getInventory().getHolder() instanceof org.bukkit.entity.Minecart || e.getInventory().getType()==InventoryType.ENDER_CHEST))sanitize(e.getInventory());
+    }
+    private void sanitize(Inventory inventory){
+        for(int i=0;i<inventory.getSize();i++){ItemStack item=inventory.getItem(i);if(strip(item))inventory.setItem(i,item);}
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void prepareEnchant(PrepareItemEnchantEvent e){if(disableTable())e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void enchant(EnchantItemEvent e){if(disableTable())e.setCancelled(true);else if(disableMending())e.getEnchantsToAdd().remove(Enchantment.MENDING);}
+    @EventHandler(priority=EventPriority.HIGHEST) public void anvil(PrepareAnvilEvent e){
+        ItemStack result=e.getResult();
+        ItemStack first=e.getInventory().getItem(0),second=e.getInventory().getItem(1);
+        if(disableMending() && second!=null && second.getItemMeta() instanceof EnchantmentStorageMeta book && book.hasStoredEnchant(Enchantment.MENDING)){e.setResult(null);return;}
+        if(disableMending()&&strip(result))e.setResult(result);
+        if(!(e.getView().getPlayer() instanceof Player p)||first==null||second==null||first.getType().isAir()||second.getType().isAir())return;
+        if(!(first.getItemMeta() instanceof Damageable original))return;
+        int rank=plugin.kingdomRank(p,KingdomUpgrade.WORKSHOP,true);
+        boolean custom=plugin.getConfig().getBoolean("survival.material-repairs.enabled",true);
+        if(custom && first.getType()==second.getType() && original.getDamage()>0){e.setResult(null);return;}
+        if(!first.isRepairableBy(second)||first.getType()==second.getType()||original.getDamage()<=0)return;
+        if(!custom){
+            if(rank==0||result==null||!(result.getItemMeta() instanceof Damageable repaired))return;
+            int restored=original.getDamage()-repaired.getDamage();if(restored<=0||e.getView().getRepairItemCountCost()<=0)return;
+            repaired.setDamage(Math.max(0,original.getDamage()-(int)Math.ceil(restored*(1+0.05*rank))));result.setItemMeta(repaired);e.setResult(result);return;
+        }
+        PlayerProfile profile=plugin.profiles.get(p.getUniqueId());
+        boolean smith=profile!=null&&profile.profession==Profession.BLACKSMITH&&!plugin.isHellraiser(p.getUniqueId());
+        double fraction=factor(smith?"survival.material-repairs.blacksmith-fraction":"survival.material-repairs.normal-fraction",smith?0.25:0.10);
+        int max=first.getDataOrDefault(DataComponentTypes.MAX_DAMAGE,(int)first.getType().getMaxDurability());
+        if(max<=0)return;
+        int per=Math.max(1,(int)Math.floor(max*fraction*(1+0.05*rank)));
+        int use=Math.min(second.getAmount(),(int)Math.ceil(original.getDamage()/(double)per));
+        if(use<=0)return;
+        ItemStack out=first.clone(); Damageable meta=(Damageable)out.getItemMeta();
+        meta.setDamage(Math.max(0,original.getDamage()-use*per));
+        if(meta instanceof Repairable prior)prior.setRepairCost(0);
+        out.setItemMeta(meta);
+        if(disableMending())strip(out);
+        e.setResult(out);e.getView().setRepairItemCountCost(use);e.getView().setRepairCost(0);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void grindstone(PrepareGrindstoneEvent e){
+        if(!plugin.getConfig().getBoolean("survival.material-repairs.enabled",true))return;
+        ItemStack a=e.getInventory().getItem(0),b=e.getInventory().getItem(1);
+        if(a!=null&&b!=null&&!a.getType().isAir()&&!b.getType().isAir()&&a.getType()==b.getType()&&a.getType().getMaxDurability()>0)e.setResult(null);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST) public void craft(PrepareItemCraftEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.isRepair())e.getInventory().setResult(null);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
+    void tick(){for(Player p:Bukkit.getOnlinePlayers()){
+        if(disableMending())sanitize(p.getInventory());
+        if(plugin.getConfig().getBoolean("survival.slow-natural-regeneration",true)&&!plugin.isHellraiser(p.getUniqueId())){p.setSaturatedRegenRate(p.isSleeping()?20:60);p.setUnsaturatedRegenRate(p.isSleeping()?80:160);}
+    }}
+}

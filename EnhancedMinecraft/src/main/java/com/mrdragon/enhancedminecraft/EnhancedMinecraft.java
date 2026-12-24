@@ -32,7 +32,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private TraitMenu traitMenu;
     boolean dataLoadedSuccessfully = false;
     private KingdomManager kingdomManager;
-    private MinerMinecartSpeed minerMinecartSpeed;
+    private ProfessionSelection professionSelection;
+    private SurvivalRules survivalRules;
+    private KingdomProjects kingdomProjects;
     private MinerAbilities minerAbilities;
     private KingdomMenu kingdomMenu;
     KingdomUpkeep kingdomUpkeep;
@@ -94,11 +96,18 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new PlayerListener(profiles, statManager, this), this);
         minerAbilities = new MinerAbilities(this, profiles, statManager);
         getServer().getPluginManager().registerEvents(minerAbilities, this);
-        minerMinecartSpeed = new MinerMinecartSpeed(statManager);
-        getServer().getScheduler().runTaskTimer(this, minerMinecartSpeed::tick, 1L, 1L);
+
         getServer().getScheduler().runTaskTimer(this, () -> getServer().getOnlinePlayers().forEach(statManager::refreshOreSpeed), 1L, 1L);
         getServer().getPluginManager().registerEvents(minerSkillTree, this);
-        getServer().getPluginManager().registerEvents(new CropGrowthListener(), this);
+        kingdomProjects = new KingdomProjects(this, kingdomManager);
+        getServer().getPluginManager().registerEvents(kingdomProjects, this);
+        getServer().getScheduler().runTaskTimer(this, kingdomProjects::tick, 1L, 1L);
+        survivalRules = new SurvivalRules(this);
+        getServer().getPluginManager().registerEvents(survivalRules, this);
+        getServer().getScheduler().runTaskTimer(this, survivalRules::tick, 20L, 20L);
+        professionSelection = new ProfessionSelection(this);
+        getServer().getPluginManager().registerEvents(professionSelection, this);
+        getServer().getPluginManager().registerEvents(new CropGrowthListener(kingdomManager), this);
 
         getServer().getScheduler().runTaskTimer(this, () -> {
             statManager.pruneExpiredModifiers();
@@ -169,6 +178,17 @@ public final class EnhancedMinecraft extends JavaPlugin {
     }
 
     void openCharacterMenu(Player player) { if (!isHellraiser(player.getUniqueId())) characterMenu.open(player); }
+    void openProfessionSelection(Player player) { if (professionSelection != null) professionSelection.open(player); }
+    void beginProfession(Player player, Profession profession) {
+        if (!isHellraiser(player.getUniqueId()) && profiles.get(player.getUniqueId()) == null && ProfessionSelection.available(profession)) traitMenu.open(player, profession, null);
+    }
+    int kingdomRank(Player player, KingdomUpgrade upgrade, boolean territoryOnly) {
+        if (kingdomManager == null || isHellraiser(player.getUniqueId())) return 0;
+        Kingdom k = kingdomManager.getKingdom(player.getUniqueId());
+        if (k == null) return 0;
+        if (territoryOnly && kingdomManager.getKingdomAtChunk(player.getWorld().getName(), player.getLocation().getBlockX() >> 4, player.getLocation().getBlockZ() >> 4) != k) return 0;
+        return k.upgradeRank(upgrade);
+    }
 
     void openTraits(Player player) {
         if (isHellraiser(player.getUniqueId())) return;
@@ -183,6 +203,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     boolean confirmTraits(Player player, Profession profession, PlayerProfile expected, java.util.Set<String> selected) {
         UUID id = player.getUniqueId();
         if (isHellraiser(id) || !dataLoadedSuccessfully || profiles.get(id) != expected || !Traits.valid(selected)
+                || (expected == null && !ProfessionSelection.available(profession))
                 || (expected != null && (expected.traitsConfirmed || expected.profession != profession))) return false;
         PlayerProfile profile = expected == null ? new PlayerProfile(profession, 1) : expected;
         profile.traits.addAll(selected);
@@ -471,20 +492,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 player.sendMessage(mm.deserialize("<gray>Your skill tree is not implemented yet."));
             }
 
-        } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
-            if (profile == null) {
-                try {
-                    Profession selectedProfile = Profession.valueOf(args[1].toUpperCase(Locale.ROOT));
-                    traitMenu.open(player, selectedProfile, null);
-                } catch (IllegalArgumentException e) {
-                    player.sendMessage(mm.deserialize("<red>Profession does not exist!"));
-                    return true;
-                }
-
-            }
-            else {
-                player.sendMessage(mm.deserialize("<red>You cannot change your profile!"));
-            }
+        } else if (args[0].equalsIgnoreCase("select")) {
+            if (profile == null) openProfessionSelection(player);
+            else player.sendMessage(mm.deserialize("<red>You cannot change your profile!"));
 
         } else {
             sender.sendMessage(mm.deserialize("<red>Unknown argument!"));
@@ -536,7 +546,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 List<String> choices=List.of();
                 if(args.length==3) choices=List.of("xp","levelup","sound","levelsound","animation");
                 else if(args.length==4) choices=switch(test) {
-                    case "xp" -> List.of("5","15","50","100");
+                    case "xp" -> List.of("5","15","50","100","200");
                     case "sound" -> List.of("tap","chime","layered");
                     case "levelup","levelsound","animation" -> List.of("miner","blacksmith","farmer","warrior");
                     default -> List.of();
@@ -547,7 +557,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             }
             if (args.length == 3) return getServer().getOnlinePlayers().stream().map(Player::getName).filter(v -> v.toLowerCase(Locale.ROOT).startsWith(args[2].toLowerCase(Locale.ROOT))).toList();
         } else if (args.length == 2 && args[0].equalsIgnoreCase("select")) {
-            return List.of("miner", "farmer", "warrior", "blacksmith");
+            return List.of();
         }
         return List.of();
 
@@ -582,7 +592,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     public void onDisable() {
         if (blacksmith != null) blacksmith.shutdown();
         if (minerAbilities != null) minerAbilities.shutdown();
-        if (minerMinecartSpeed != null) minerMinecartSpeed.shutdown();
+        if (kingdomProjects != null) kingdomProjects.shutdown();
         if (hellraiser != null) hellraiser.shutdown();
         if (kingdomUpkeep != null) kingdomUpkeep.tick();
         if (statManager != null) {

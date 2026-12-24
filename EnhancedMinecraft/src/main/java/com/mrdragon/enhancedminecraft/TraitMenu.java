@@ -71,7 +71,7 @@ public final class TraitMenu implements Listener {
         if (!(event.getWhoClicked() instanceof Player player) || event.getClick() != ClickType.LEFT || !holder.owner.equals(player.getUniqueId()) || plugin.profiles.get(holder.owner) != holder.existing) return;
         int slot = event.getRawSlot();
         if (slot == 45) {
-            navigate(player, holder, holder.existing != null ? () -> plugin.openCharacterMenu(player) : player::closeInventory);
+            navigate(player, holder, holder.existing != null ? () -> plugin.openCharacterMenu(player) : () -> plugin.openProfessionSelection(player));
             return;
         }
         if (holder.readOnly || (holder.existing != null && holder.existing.traitsConfirmed)) return;

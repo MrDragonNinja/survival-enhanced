@@ -7,13 +7,15 @@ import org.bukkit.event.Listener;
 import org.bukkit.event.block.BlockGrowEvent;
 
 public class CropGrowthListener implements Listener {
+    private final KingdomManager manager;
+    CropGrowthListener(KingdomManager manager){this.manager=manager;}
 
     @EventHandler
     public void onCropGrowth(BlockGrowEvent event) {
         Block block = event.getBlock();
         String biome = block.getBiome().getKey().getKey();
 
-        double growthChance; // 1.0 - 0.0
+        double growthChance;
 
         if (block.getType() == Material.WHEAT) {
             if (biome.equals("plains")) {
@@ -43,6 +45,8 @@ public class CropGrowthListener implements Listener {
             return;
         }
 
+        Kingdom k=manager.getKingdomAtChunk(block.getWorld().getName(),block.getX()>>4,block.getZ()>>4);
+        if(k!=null) growthChance=Math.min(1,growthChance*(1+0.05*k.upgradeRank(KingdomUpgrade.GRANARY)));
         if (Math.random() > growthChance) {
             event.setCancelled(true);
         }

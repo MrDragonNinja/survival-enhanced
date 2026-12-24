@@ -40,7 +40,7 @@ public final class CharacterMenu implements Listener {
         if (plugin.isHellraiser(player.getUniqueId())) return;
         PlayerProfile profile = plugin.profiles.get(player.getUniqueId());
         if (profile == null) {
-            player.sendMessage(mm.deserialize("<yellow>Create a character first with /class select (profession)."));
+            plugin.openProfessionSelection(player);
             return;
         }
         CharacterMenuHolder holder = new CharacterMenuHolder(player.getUniqueId(), profile, details);
@@ -94,9 +94,9 @@ public final class CharacterMenu implements Listener {
         inv.setItem(smithOverview ? SMITH_HEAD : HEAD, head(player, holder.profile));
         if (smithOverview) inv.setItem(FORGE, item(Material.ANVIL, "<gold>Forge", "<gray>Forge high-quality equipment and enchantments.", "<green>Click to open!"));
         if (holder.details) {
-            Stat[] displayed={Stat.MINING_SPEED,Stat.ORE_MINING_SPEED,Stat.PICKAXE_DURABILITY,Stat.MOVEMENT_SPEED,Stat.ATTACK_DAMAGE,Stat.MAX_HEALTH,Stat.XP_GAIN,Stat.MINING_FORTUNE,Stat.TRIPLE_ORE_CHANCE,Stat.QUADRUPLE_ORE_CHANCE,Stat.LAVA_RESISTANCE,Stat.MINECART_SPEED};
-            Material[] icons={Material.IRON_PICKAXE,Material.REDSTONE,Material.EMERALD,Material.FEATHER,Material.IRON_SWORD,Material.GOLDEN_APPLE,Material.EXPERIENCE_BOTTLE,Material.DIAMOND,Material.IRON_ORE,Material.DIAMOND_ORE,Material.MAGMA_CREAM,Material.MINECART};
-            int[] slots={19,21,23,25,28,30,32,34,37,39,41,43};
+            Stat[] displayed={Stat.MINING_SPEED,Stat.ORE_MINING_SPEED,Stat.PICKAXE_DURABILITY,Stat.MOVEMENT_SPEED,Stat.ATTACK_DAMAGE,Stat.MAX_HEALTH,Stat.XP_GAIN,Stat.MINING_FORTUNE,Stat.TRIPLE_ORE_CHANCE,Stat.QUADRUPLE_ORE_CHANCE,Stat.LAVA_RESISTANCE};
+            Material[] icons={Material.IRON_PICKAXE,Material.REDSTONE,Material.EMERALD,Material.FEATHER,Material.IRON_SWORD,Material.GOLDEN_APPLE,Material.EXPERIENCE_BOTTLE,Material.DIAMOND,Material.IRON_ORE,Material.DIAMOND_ORE,Material.MAGMA_CREAM};
+            int[] slots={19,21,23,25,28,30,32,34,37,39,41};
             for(int i=0;i<displayed.length;i++) {
                 String line=stats.displayBonus(player,displayed[i]);
                 if(!line.isEmpty()) inv.setItem(slots[i],item(icons[i],line));

@@ -48,8 +48,9 @@ public final class StatManager {
                 }
             }
         }
+        if (stat == Stat.XP_GAIN && profile != null) total += 0.03 * plugin.kingdomRank(player, KingdomUpgrade.ACADEMY, false);
         return switch (stat) {
-            case MINING_SPEED, ORE_MINING_SPEED, MINECART_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
+            case MINING_SPEED, ORE_MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
             case MINING_FORTUNE, TRIPLE_ORE_CHANCE, QUADRUPLE_ORE_CHANCE, LAVA_RESISTANCE, PICKAXE_DURABILITY -> Math.max(0.0, Math.min(1.0, total));
             case MAX_HEALTH -> Math.max(-18, total);
         };
@@ -66,7 +67,6 @@ public final class StatManager {
             case TRIPLE_ORE_CHANCE -> "Triple ore chance";
             case QUADRUPLE_ORE_CHANCE -> "Quadruple ore chance";
             case LAVA_RESISTANCE -> "Lava resistance";
-            case MINECART_SPEED -> "Minecart speed";
             case MOVEMENT_SPEED -> "Movement speed";
             case ATTACK_DAMAGE -> "Attack damage";
             case XP_GAIN -> "XP gain bonus";

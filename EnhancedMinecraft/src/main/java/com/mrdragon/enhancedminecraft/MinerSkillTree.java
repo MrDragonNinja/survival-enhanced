@@ -39,7 +39,6 @@ public class MinerSkillTree implements Listener {
         nodes(MinerSkills.DURABILITY, 1, 50);
         nodes(MinerSkills.DOUBLE_ORE, 1, 47);
         nodes(MinerSkills.TOOL_DURABILITY, 1, 31);
-        nodes(MinerSkills.MINECART_SPEED, 1, 51);
         nodes(MinerSkills.EXCAVATE_LARGER, 1, 5);
         nodes(MinerSkills.EXCAVATE_FASTER, 1, 3);
         nodes(MinerSkills.HEAT_RESISTANCE, 1, 4);
@@ -76,11 +75,12 @@ public class MinerSkillTree implements Listener {
 
     private void refreshItems(Inventory inventory, PlayerProfile profile) {
         SLOTS.forEach((slot, node) -> inventory.setItem(slot, createSkillItem(node, profile)));
-        placeholder(inventory, Material.EMERALD, "Railway Magnate", 52);
-        placeholder(inventory, Material.EMERALD, "Minecart Summon", 43);
-        placeholder(inventory, Material.EMERALD, "World Wide", 34);
-        placeholder(inventory, Material.EMERALD, "Minecart Options", 25);
-        placeholder(inventory, Material.EMERALD, "Industrialization", 16);
+        placeholder(inventory, Material.EMERALD, "Specialization locked", 51);
+        placeholder(inventory, Material.EMERALD, "Coming soon", 52);
+        placeholder(inventory, Material.EMERALD, "Coming soon", 43);
+        placeholder(inventory, Material.EMERALD, "Coming soon", 34);
+        placeholder(inventory, Material.EMERALD, "Coming soon", 25);
+        placeholder(inventory, Material.EMERALD, "Coming soon", 16);
     }
 
     private void placeholder(Inventory inventory, Material material, String name, int slot) {
@@ -111,7 +111,7 @@ public class MinerSkillTree implements Listener {
                 Component.empty(),
                 mm.deserialize("<!italic><gray>" + skill.description),
                 mm.deserialize("<!italic><gray>" + rankDetails(skill, displayedRank)),
-                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || skill == MinerSkills.MINECART_SPEED) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
+                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill)) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
                 Component.empty(),
                 mm.deserialize("<!italic><yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " Skill Token")),
                 mm.deserialize("<!italic><gray>Available tokens: <white>" + profile.skillToken),
@@ -127,8 +127,12 @@ public class MinerSkillTree implements Listener {
         if (skill == MinerSkills.EXCAVATE_FASTER) return "Cooldown: " + (30 - 2 * rank) + " seconds";
         if (skill == MinerSkills.EXCAVATE) return "Cooldown: 30 seconds";
         if (skill == MinerSkills.EYE_FOR_ORE) return "Range: 16 blocks; cooldown: 30 seconds";
+        if (skill == MinerSkills.DOUBLE_ORE || skill == MinerSkills.BETTER_ORE || skill == MinerSkills.TRIPLE_ORE || skill == MinerSkills.QUADRUPLE_ORE) {
+            int extra = skill == MinerSkills.TRIPLE_ORE ? 2 : skill == MinerSkills.QUADRUPLE_ORE ? 3 : 1;
+            return "Chance: <green>" + java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100) + "% <gray>for +" + extra + " extra drops";
+        }
         if (skill == MinerSkills.JEWELERS_VISION) return "Unlocks: " + switch (rank) { case 1 -> "Lapis and redstone"; case 2 -> "Emerald"; default -> "Diamond"; };
-        return "Total at this rank: <green>+" + Math.round(rank * skill.bonusPerLevel * 100) + "%";
+        return "Total at this rank: <green>+" + java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100) + "%";
     }
 
     @EventHandler

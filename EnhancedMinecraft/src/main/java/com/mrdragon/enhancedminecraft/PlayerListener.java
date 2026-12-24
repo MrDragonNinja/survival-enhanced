@@ -151,9 +151,10 @@ public class PlayerListener implements Listener {
 
     static int oreMultiplier(double twice, double triple, double quadruple) {
         ThreadLocalRandom random = ThreadLocalRandom.current();
-        if (random.nextDouble() < quadruple) return 4;
-        if (random.nextDouble() < triple) return 3;
-        if (random.nextDouble() < twice) return 2;
+        double roll = random.nextDouble();
+        if (roll < quadruple) return 4;
+        if (roll < quadruple + triple) return 3;
+        if (roll < quadruple + triple + twice) return 2;
         return 1;
     }
 
@@ -173,7 +174,7 @@ public class PlayerListener implements Listener {
         for (Item item : event.getItems()) {
             ItemStack stack = item.getItemStack();
             if (stack.getType() == expectedDrop) {
-                int total = stack.getAmount() * multiplier;
+                int total = stack.getAmount() + multiplier - 1;
                 stack.setAmount(Math.min(stack.getMaxStackSize(), total));
                 item.setItemStack(stack);
                 int extra = total - stack.getAmount();
@@ -183,6 +184,7 @@ public class PlayerListener implements Listener {
                     item.getWorld().dropItem(item.getLocation(), overflow);
                     extra -= overflow.getAmount();
                 }
+                break;
             }
         }
     }

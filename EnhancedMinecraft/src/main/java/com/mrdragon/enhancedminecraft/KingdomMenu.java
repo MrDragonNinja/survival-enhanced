@@ -33,13 +33,14 @@ public final class KingdomMenu implements Listener {
     private final Set<UUID> mapEnabled = new HashSet<>();
     private record UnclaimConfirmation(Kingdom kingdom, long expiry) {}
     private final Map<UUID, UnclaimConfirmation> unclaimAllConfirmations = new HashMap<>();
-    private enum Page { MAIN, MEMBERS, TERRITORY, TERRITORY_MAP, MANAGEMENT, TREASURY, ROLES, MEMBER, ASSIGN, EDIT_ROLE, CONFIRM, COLORS, ACTIVITY }
+    private enum Page { MAIN, MEMBERS, TERRITORY, TERRITORY_MAP, MANAGEMENT, TREASURY, ROLES, MEMBER, ASSIGN, EDIT_ROLE, CONFIRM, COLORS, ACTIVITY, UPGRADES, PROJECT }
 
     private static final class Holder implements InventoryHolder {
         final UUID viewer;
         final Kingdom kingdom;
         final Page page;
         final int number;
+        final int projectRank;
         final Inventory inventory;
         final Map<Integer, UUID> memberSlots = new HashMap<>();
         final Map<Integer, String> roleSlots = new HashMap<>();
@@ -51,6 +52,7 @@ public final class KingdomMenu implements Listener {
             this.kingdom = kingdom;
             this.page = page;
             this.number = number;
+            this.projectRank = page == Page.PROJECT ? kingdom.upgradeRank(KingdomUpgrade.values()[number]) : -1;
             int size = page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE || page == Page.ACTIVITY || page == Page.COLORS ? 54 : 27;
             inventory = Bukkit.createInventory(this, size, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT).replace('_', ' '), kingdom.textColor()));
         }
@@ -122,8 +124,26 @@ public final class KingdomMenu implements Listener {
                 inv.setItem(12,item(Material.MAP,"Territory","View claimed land"));
                 inv.setItem(14,item(Material.GOLD_INGOT,"Treasury","View reserves, deposit and withdraw resources"));
                 inv.setItem(16,item(Material.BOOK,"Roles","View current roles"));
+                inv.setItem(20,item(Material.NETHER_STAR,"Kingdom Upgrades","Contribute resources to permanent shared projects"));
                 inv.setItem(24,item(can(player,kingdom,KingdomPermission.VIEW_ACTIVITY_LOG)?Material.WRITABLE_BOOK:Material.BARRIER,"Activity Log","Recent kingdom actions"));
                 inv.setItem(22,manage(player,kingdom)?item(Material.REDSTONE,"Kingdom Management","Rename, change tag or color"):item(Material.BARRIER,"Kingdom Management","Permission required"));
+            }
+            case UPGRADES -> {
+                KingdomUpgrade[] upgrades=KingdomUpgrade.values();
+                for(int i=0;i<upgrades.length;i++) {
+                    KingdomUpgrade u=upgrades[i]; int rank=kingdom.upgradeRank(u);
+                    inv.setItem(9+i,item(u.icon,u.label,"Rank: "+rank+"/"+u.max,"Current: "+u.description(rank),rank==u.max?"Maxed":"Next: "+u.description(rank+1),"Click to view contributions"));
+                }
+                inv.setItem(22,item(Material.ARROW,"Back"));
+            }
+            case PROJECT -> {
+                KingdomUpgrade u=KingdomUpgrade.values()[number]; int rank=kingdom.upgradeRank(u);
+                inv.setItem(4,item(u.icon,u.label,"Rank: "+rank+"/"+u.max,"Current: "+u.description(rank),rank==u.max?"Maxed":"Next: "+u.description(rank+1)));
+                if(rank<u.max) for(int i=0;i<u.resources.length;i++) {
+                    int cost=u.cost(plugin,rank,i), progress=kingdom.contributions(u)[i];
+                    inv.setItem(11+2*i,item(u.resources[i],u.resources[i].name().replace('_',' '),"Contributed: "+progress+" / "+cost,"Click to contribute up to 64","Shift-click to contribute all needed"));
+                }
+                inv.setItem(22,item(Material.ARROW,"Back to upgrades"));
             }
             case MEMBERS -> {
                 List<UUID> members = new ArrayList<>(kingdom.getMembers());
@@ -189,7 +209,7 @@ public final class KingdomMenu implements Listener {
                 inv.setItem(22,item(Material.ARROW,"Back"));
             }
             case TREASURY -> {
-                double[] rates=plugin.kingdomUpkeep.cost(kingdom.getClaims().size());
+                double[] rates=plugin.kingdomUpkeep.cost(kingdom);
                 for(int i=0;i<3;i++) {
                     int col=2+i*2;
                     inv.setItem(col,item(KingdomUpkeep.ITEMS[i],KingdomUpkeep.NAMES[i],"Reserve: "+kingdom.treasury.balance[i],"Per interval: "+format(rates[i]),"Accrued: "+format(kingdom.treasury.accrued[i]),"Outstanding: "+format(kingdom.treasury.debt[i])));
@@ -215,13 +235,39 @@ public final class KingdomMenu implements Listener {
         }
         player.openInventory(inv);
     }
+    private String contribute(Player p,Kingdom k,KingdomUpgrade u,int resource,int limit) {
+        if(manager.getKingdom(p.getUniqueId())!=k || p.getGameMode()!=org.bukkit.GameMode.SURVIVAL) return "Only survival kingdom members may contribute.";
+        int rank=k.upgradeRank(u); if(rank>=u.max)return "This upgrade is already maxed.";
+        if(!plugin.kingdomUpkeep.tick())return "Could not save upkeep.";
+        int[] progress=k.contributions(u); int[] oldProgress=progress.clone();
+        int needed=Math.max(0,u.cost(plugin,rank,resource)-progress[resource]);
+        ItemStack[] contents=p.getInventory().getStorageContents();
+        ItemStack[] old=Arrays.stream(contents).map(i->i==null?null:i.clone()).toArray(ItemStack[]::new);
+        int moved=0;
+        for(int i=0;i<contents.length && moved<Math.min(needed,limit);i++) {
+            ItemStack stack=contents[i];
+            if(stack==null || stack.getType()!=u.resources[resource] || !stack.isSimilar(new ItemStack(u.resources[resource])))continue;
+            int take=Math.min(stack.getAmount(),Math.min(needed,limit)-moved);
+            moved+=take;
+            if(take==stack.getAmount())contents[i]=null; else {stack=stack.clone();stack.setAmount(stack.getAmount()-take);contents[i]=stack;}
+        }
+        if(moved==0)return needed==0?"This resource is already fully funded.":"You do not have the required resources.";
+        var log=k.activity();
+        p.getInventory().setStorageContents(contents); progress[resource]+=moved;
+        k.log(p.getName()+" contributed "+moved+" "+u.resources[resource]+" to "+u.label);
+        boolean complete=true; for(int i=0;i<progress.length;i++)if(progress[i]<u.cost(plugin,rank,i))complete=false;
+        if(complete){k.upgradeRanks.put(u,rank+1);Arrays.fill(progress,0);k.log(u.label+" reached rank "+(rank+1));}
+        if(!plugin.saveKingdoms()){p.getInventory().setStorageContents(old);k.upgradeRanks.put(u,rank);k.upgradeContributions.put(u,oldProgress);k.restoreActivity(log);return "Could not save contribution.";}
+        if(complete)for(UUID id:k.getMembers()){Player member=Bukkit.getPlayer(id);if(member!=null)message(member,k.getName()+" upgraded "+u.label+" to rank "+(rank+1)+"!");}
+        return "Contributed "+moved+" "+u.resources[resource].name().replace('_',' ')+".";
+    }
     @EventHandler public void onDrag(InventoryDragEvent event) {
         if (event.getView().getTopInventory().getHolder() instanceof Holder) event.setCancelled(true);
     }
     @EventHandler public void onClick(InventoryClickEvent event) {
         if (!(event.getView().getTopInventory().getHolder() instanceof Holder holder)) return;
         event.setCancelled(true);
-        if (!(event.getWhoClicked() instanceof Player player) || (event.getClick()!=ClickType.LEFT && !(holder.page==Page.TREASURY && (event.getClick()==ClickType.RIGHT || event.getClick()==ClickType.SHIFT_LEFT))) || !holder.viewer.equals(player.getUniqueId()) || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
+        if (!(event.getWhoClicked() instanceof Player player) || (event.getClick()!=ClickType.LEFT && !((holder.page==Page.TREASURY && (event.getClick()==ClickType.RIGHT || event.getClick()==ClickType.SHIFT_LEFT) || holder.page==Page.PROJECT && event.getClick()==ClickType.SHIFT_LEFT))) || !holder.viewer.equals(player.getUniqueId()) || manager.getKingdom(player.getUniqueId())!=holder.kingdom) return;
         int slot=event.getRawSlot();
         if (slot<0 || slot>=holder.inventory.getSize()) return;
         ClickType click=event.getClick();
@@ -235,8 +281,22 @@ public final class KingdomMenu implements Listener {
                         case 12 -> open(player,Page.TERRITORY,0);
                         case 14 -> open(player,Page.TREASURY,0);
                         case 16 -> open(player,Page.ROLES,0);
+                        case 20 -> open(player,Page.UPGRADES,0);
                         case 22 -> open(player,Page.MANAGEMENT,0);
                         case 24 -> open(player,Page.ACTIVITY,0);
+                    }
+                }
+                case UPGRADES -> {
+                    if(slot==22)open(player);
+                    else if(slot>=9 && slot<9+KingdomUpgrade.values().length)open(player,Page.PROJECT,slot-9);
+                }
+                case PROJECT -> {
+                    if(slot==22)open(player,Page.UPGRADES,0);
+                    else if(slot==11||slot==13||slot==15) {
+                        KingdomUpgrade upgrade=KingdomUpgrade.values()[holder.number];
+                        if(holder.projectRank==holder.kingdom.upgradeRank(upgrade))message(player,contribute(player,holder.kingdom,upgrade,(slot-11)/2,click==ClickType.SHIFT_LEFT?Integer.MAX_VALUE:64));
+                        else message(player,"This project was upgraded. Review the new costs before contributing.");
+                        open(player,Page.PROJECT,holder.number);
                     }
                 }
                 case MEMBERS -> {

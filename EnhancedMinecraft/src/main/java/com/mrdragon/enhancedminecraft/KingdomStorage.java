@@ -28,6 +28,12 @@ final class KingdomStorage {
             kingdom.setTag(section.getString("tag"));
             kingdom.setColor(section.getString("color", "white"));
             kingdom.restoreActivity(section.getStringList("activity"));
+            for(KingdomUpgrade upgrade:KingdomUpgrade.values()) {
+                String path="upgrades."+upgrade.key();
+                kingdom.upgradeRanks.put(upgrade,Math.max(0,Math.min(upgrade.max,section.getInt(path+".rank"))));
+                int[] progress=kingdom.contributions(upgrade);
+                for(int i=0;i<progress.length;i++) progress[i]=Math.max(0,section.getInt(path+".contributions."+i));
+            }
             for(int i=0;i<3;i++) {
                 kingdom.treasury.balance[i]=Math.max(0,section.getLong("treasury.balance."+i));
                 kingdom.treasury.debt[i]=Math.max(0,section.getDouble("treasury.debt."+i));
@@ -65,6 +71,12 @@ final class KingdomStorage {
             section.set("tag", kingdom.getTag());
             section.set("color", kingdom.getColor());
             section.set("activity", kingdom.activity());
+            for(KingdomUpgrade upgrade:KingdomUpgrade.values()) {
+                String path="upgrades."+upgrade.key();
+                section.set(path+".rank",kingdom.upgradeRank(upgrade));
+                int[] progress=kingdom.contributions(upgrade);
+                for(int i=0;i<progress.length;i++) section.set(path+".contributions."+i,progress[i]);
+            }
             for(int i=0;i<3;i++) {
                 section.set("treasury.balance."+i,kingdom.treasury.balance[i]);
                 section.set("treasury.debt."+i,kingdom.treasury.debt[i]);
