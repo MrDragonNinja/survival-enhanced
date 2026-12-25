@@ -25,6 +25,7 @@ final class SurvivalRules implements Listener {
         config.addDefault("survival.food.exempt-at-or-below",2);
         config.addDefault("survival.disable-mending",true);
         config.addDefault("survival.disable-enchanting-table",true);
+        config.addDefault("survival.disable-npc-trading",true);
         config.addDefault("survival.slow-natural-regeneration",true);
         config.addDefault("survival.material-repairs.enabled",true);
         config.addDefault("survival.material-repairs.normal-fraction",0.10);
@@ -33,6 +34,16 @@ final class SurvivalRules implements Listener {
     }
     private boolean disableMending(){return plugin.getConfig().getBoolean("survival.disable-mending",true);}
     private boolean disableTable(){return plugin.getConfig().getBoolean("survival.disable-enchanting-table",true);}
+    private boolean disableTrading(){return plugin.getConfig().getBoolean("survival.disable-npc-trading",true);}
+    private boolean blockedRecipe(Recipe recipe){return disableTable() && recipe!=null && recipe.getResult().getType()==Material.ENCHANTING_TABLE;}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void interactTrader(PlayerInteractEntityEvent e){
+        if(disableTrading() && e.getRightClicked() instanceof AbstractVillager){
+            e.setCancelled(true);
+            if(e.getHand()==EquipmentSlot.HAND)e.getPlayer().sendMessage("NPC trading is disabled. Trade with other players instead.");
+        }
+    }
+    @EventHandler public void hideTableRecipe(PlayerRecipeDiscoverEvent e){if(disableTable()&&e.getRecipe().equals(NamespacedKey.minecraft("enchanting_table")))e.setCancelled(true);}
+    @EventHandler public void removeTableDiscovery(PlayerJoinEvent e){if(disableTable())e.getPlayer().undiscoverRecipe(NamespacedKey.minecraft("enchanting_table"));}
     private double factor(String path,double fallback){double n=plugin.getConfig().getDouble(path,fallback);return Double.isFinite(n)?Math.max(0,Math.min(1,n)):fallback;}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void food(FoodLevelChangeEvent e){
         if(!(e.getEntity() instanceof Player p)||e.getItem()==null)return;
@@ -58,6 +69,7 @@ final class SurvivalRules implements Listener {
     @EventHandler public void fish(PlayerFishEvent e){if(disableMending()&&e.getCaught() instanceof Item item){ItemStack stack=item.getItemStack();if(strip(stack))item.setItemStack(stack);}}
     @EventHandler public void trade(VillagerAcquireTradeEvent e){if(disableMending()){ItemStack result=e.getRecipe().getResult();if(strip(result))e.setCancelled(true);}}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void open(InventoryOpenEvent e){
+        if(disableTrading()&&e.getInventory().getType()==InventoryType.MERCHANT){e.setCancelled(true);e.getPlayer().sendMessage("NPC trading is disabled. Trade with other players instead.");return;}
         if(disableTable()&&e.getInventory().getType()==InventoryType.ENCHANTING){e.setCancelled(true);e.getPlayer().sendMessage("Enchanting tables are disabled. Visit a Blacksmith.");return;}
         if(e.getView() instanceof org.bukkit.inventory.view.AnvilView anvil && plugin.getConfig().getBoolean("survival.material-repairs.enabled",true))anvil.setMaximumRepairCost(Integer.MAX_VALUE);
         if(disableMending() && (e.getInventory().getHolder() instanceof org.bukkit.block.BlockState || e.getInventory().getHolder() instanceof org.bukkit.entity.Minecart || e.getInventory().getType()==InventoryType.ENDER_CHEST))sanitize(e.getInventory());
@@ -103,9 +115,9 @@ final class SurvivalRules implements Listener {
         ItemStack a=e.getInventory().getItem(0),b=e.getInventory().getItem(1);
         if(a!=null&&b!=null&&!a.getType().isAir()&&!b.getType().isAir()&&a.getType()==b.getType()&&a.getType().getMaxDurability()>0)e.setResult(null);
     }
-    @EventHandler(priority=EventPriority.HIGHEST) public void craft(PrepareItemCraftEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.isRepair())e.getInventory().setResult(null);}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST) public void craft(PrepareItemCraftEvent e){if(blockedRecipe(e.getRecipe())){e.getInventory().setResult(null);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.isRepair())e.getInventory().setResult(null);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
     void tick(){for(Player p:Bukkit.getOnlinePlayers()){
         if(disableMending())sanitize(p.getInventory());
         if(plugin.getConfig().getBoolean("survival.slow-natural-regeneration",true)&&!plugin.isHellraiser(p.getUniqueId())){p.setSaturatedRegenRate(p.isSleeping()?20:60);p.setUnsaturatedRegenRate(p.isSleeping()?80:160);}

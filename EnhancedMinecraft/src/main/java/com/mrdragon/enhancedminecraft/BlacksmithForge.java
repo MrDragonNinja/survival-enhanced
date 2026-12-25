@@ -31,7 +31,22 @@ final class BlacksmithForge implements Listener {
     private static final Skill UTILITY = new Skill("smith_armor_utility", "Armor Utility", "Helmet: Respiration; chestplate: Thorns; leggings: Swift Sneak; boots: Feather Falling.", 3, 1, Material.BOOK, null, 0, DIAMOND);
     private static final Skill DIAMOND_TOOLS = new Skill("smith_diamond_tools", "Diamond Tools", "Future Toolsmith skill.", 1, 1, Material.DIAMOND_PICKAXE, null, 0, IRON_TOOLS);
     private static final Skill DIAMOND_WEAPONS = new Skill("smith_diamond_weapons", "Diamond Weapons", "Future Weaponsmith skill.", 1, 1, Material.DIAMOND_SWORD, null, 0, IRON_WEAPONS);
-    private static final Map<Integer, Skill> TREE = Map.of(49, START, 39, IRON_TOOLS, 40, IRON, 41, IRON_WEAPONS, 31, QUALITY, 22, PROTECTION, 13, DIAMOND, 4, REINFORCEMENT, 5, UTILITY);
+    private static final Map<Integer, Skill> TREE = Map.of(49, START, 48, IRON_TOOLS, 40, IRON, 50, IRON_WEAPONS, 31, QUALITY, 22, PROTECTION, 13, DIAMOND, 4, REINFORCEMENT, 5, UTILITY);
+    private record PlannedNode(Material icon, String name, int ranks, String description) {}
+    private static final Map<Integer, PlannedNode> PLANNED_TREE = Map.ofEntries(
+        Map.entry(47, new PlannedNode(Material.GOLDEN_PICKAXE, "Tool Quality", 3, "Toolsmith specialization; improved tool craftsmanship.")),
+        Map.entry(46, new PlannedNode(Material.ENCHANTED_BOOK, "Efficiency", 4, "Efficiency enchantments for forged tools.")),
+        Map.entry(37, new PlannedNode(Material.DIAMOND_PICKAXE, "Diamond Tools", 1, "Diamond tool crafting and forging.")),
+        Map.entry(28, new PlannedNode(Material.SADDLE, "Tool Utility", 5, "Saddles and other utility recipes; unfinished design.")),
+        Map.entry(51, new PlannedNode(Material.GOLDEN_SWORD, "Weapon Quality", 3, "Weaponsmith specialization; improved weapon craftsmanship.")),
+        Map.entry(52, new PlannedNode(Material.ENCHANTED_BOOK, "Sharpness", 3, "Sharpness enchantments for forged weapons.")),
+        Map.entry(43, new PlannedNode(Material.BOW, "Bow Mastery", 4, "Bows, Power and Punch.")),
+        Map.entry(44, new PlannedNode(Material.CROSSBOW, "Crossbow Mastery", 4, "Crossbows, Quick Charge, Piercing and Multishot.")),
+        Map.entry(34, new PlannedNode(Material.SHIELD, "Shields", 1, "Shield crafting.")),
+        Map.entry(25, new PlannedNode(Material.DIAMOND_SWORD, "Diamond Weapons", 1, "Diamond weapon crafting and forging.")),
+        Map.entry(16, new PlannedNode(Material.ENCHANTED_BOOK, "Additional Enchantments", 4, "Fire Aspect, Flame, Looting and Infinity.")),
+        Map.entry(7, new PlannedNode(Material.MACE, "Mace Crafting", 1, "Mace crafting."))
+    );
     private static final Material[] ARMOR = {Material.IRON_HELMET, Material.IRON_CHESTPLATE, Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS};
     private static final int[] COST = {5, 8, 7, 4};
     private int forgeCost(int piece) { return (COST[piece%4]*6+4)/5; }
@@ -225,8 +240,7 @@ final class BlacksmithForge implements Listener {
             String state = r == s.maxLevel ? "<green>Max rank" : !s.meetsPrerequisite(m.profile) ? "<red>Requires " + s.prerequisite.name : m.profile.skillToken < s.cost ? "<red>Not enough tokens" : "<green>Click to unlock";
             m.inventory.setItem(slot,icon(s.icon,"<gold>"+s.name,"<gray>"+s.description,"<gray>Rank: "+r+"/"+s.maxLevel,"<yellow>Cost: "+s.cost+" token(s)",state));
         });
-        m.inventory.setItem(48,icon(Material.GRAY_DYE,"<gray>Toolsmith","<gray>Coming later"));
-        m.inventory.setItem(50,icon(Material.GRAY_DYE,"<gray>Weaponsmith","<gray>Coming later"));
+        PLANNED_TREE.forEach((slot,node) -> m.inventory.setItem(slot,icon(node.icon(),"<gray>"+node.name(),"<gray>"+node.description(),"<gray>Planned ranks: "+node.ranks(),"<red>In development - cannot unlock yet")));
         m.inventory.setItem(45,icon(Material.ARROW,"<yellow>Back"));
         m.inventory.setItem(53,icon(Material.SMITHING_TABLE,"<gold>Open Forge","<gray>Tokens: "+m.profile.skillToken));
     }
