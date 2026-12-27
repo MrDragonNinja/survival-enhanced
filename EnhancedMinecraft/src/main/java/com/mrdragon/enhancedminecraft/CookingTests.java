@@ -115,7 +115,7 @@ public final class CookingTests implements Listener, TabExecutor {
                     s.inventory.setItem(13, item(Material.LIME_STAINED_GLASS_PANE, "CLICK NOW"));
                 } else if (s.signal != 0 && now-s.signal >= SECOND/2) finish(s, false, "Too slow!");
             } else if (s.mode == 2) {
-                int marker = (int)(elapsed / 700_000_000L);
+                int marker = (int)(elapsed / 500_000_000L);
                 if (marker >= 18) finish(s, false, "You missed the marker.");
                 else if (marker != s.marker) draw(s, marker);
             } else if (elapsed > (s.duration + 5L) * SECOND) finish(s, false, "Time expired.");
@@ -149,7 +149,7 @@ public final class CookingTests implements Listener, TabExecutor {
                 finish(s, now-s.signal <= SECOND/2, "Reaction: " + ms + " ms");
             }
         } else if (s.mode == 2 && slot == 22) {
-            finish(s, (int)((now-s.start)/700_000_000L) == s.target, "Marker " + (s.marker+1) + " / target " + (s.target+1));
+            finish(s, (int)((now-s.start)/500_000_000L) == s.target, "Marker " + (s.marker+1) + " / target " + (s.target+1));
         } else if (s.mode == 3 && slot == 13) {
             double elapsed = (now-s.start)/(double)SECOND;
             finish(s, Math.abs(elapsed-s.duration) <= 0.5, String.format(Locale.ROOT, "Your time: %.2fs / target: %ds", elapsed, s.duration));
