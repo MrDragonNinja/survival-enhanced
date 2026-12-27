@@ -4,7 +4,7 @@ import org.bukkit.Material;
 import java.util.Locale;
 
 enum KingdomUpgrade {
-    FOUNDRY("Foundry",Material.BLAST_FURNACE,5,10,"faster smelting in claimed land",new Material[]{Material.IRON_INGOT,Material.COPPER_INGOT,Material.COAL},new int[]{64,128,64}),
+    FOUNDRY("Foundry",Material.BLAST_FURNACE,5,20,"faster smelting in claimed land",new Material[]{Material.IRON_INGOT,Material.COPPER_INGOT,Material.COAL},new int[]{64,128,64}),
     GRANARY("Granary",Material.HAY_BLOCK,5,5,"faster crop growth in claimed land",new Material[]{Material.WHEAT,Material.OAK_LOG,Material.IRON_INGOT},new int[]{128,64,16}),
     WORKSHOP("Workshop",Material.ANVIL,3,5,"more durability per repair material in claimed land",new Material[]{Material.IRON_INGOT,Material.GOLD_INGOT,Material.COPPER_INGOT},new int[]{96,24,64}),
     BARRACKS("Barracks",Material.SHIELD,3,5,"more natural healing in claimed land",new Material[]{Material.IRON_INGOT,Material.LEATHER,Material.GOLD_INGOT},new int[]{64,32,16}),
@@ -41,5 +41,5 @@ enum KingdomUpgrade {
             kingdom.upgradeRanks.put(this,++rank);kingdom.log(label+" reached rank "+rank);
         }return rank-start;
     }
-    String description(int rank){return (percent*rank)+"% "+benefit;}
+    String description(EnhancedMinecraft plugin,int rank){if(this==FOUNDRY)return String.format(Locale.ROOT,"+%.0f%% speed, %.0f%% extra fuel savings, %.0f%% double metal chance",rank*KingdomProjects.foundryRate(plugin,"speed-per-rank",20),Math.min(95,rank*KingdomProjects.foundryRate(plugin,"fuel-saving-per-rank",5)),Math.min(100,rank*KingdomProjects.foundryRate(plugin,"double-output-per-rank",2)));return (percent*rank)+"% "+benefit;}
 }

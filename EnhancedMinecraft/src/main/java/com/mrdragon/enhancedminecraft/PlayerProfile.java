@@ -5,6 +5,8 @@ import java.util.HashMap;
 
 public class PlayerProfile {
     public static final int MAX_LEVEL = 20;
+    public static int maxLevel(Profession profession) { return profession == Profession.MINER ? 26 : MAX_LEVEL; }
+    public int maxLevel() { return maxLevel(profession); }
     Profession profession;
     int level;
     int xp;
@@ -16,25 +18,24 @@ public class PlayerProfile {
 
     public PlayerProfile(Profession selectedProfile, int startingLevel) {
         profession = selectedProfile;
-        level = Math.max(1, Math.min(MAX_LEVEL, startingLevel));
+        level = Math.max(1, Math.min(maxLevel(), startingLevel));
         xp = 0;
         skillToken = 0;
     }
 
     public void addXP(int amount) {
-        if (amount <= 0 || level >= MAX_LEVEL) return;
+        if (amount <= 0 || level >= maxLevel()) return;
         xp = (int) Math.min(Integer.MAX_VALUE, (long) xp + amount);
-        while (level < MAX_LEVEL && xp >= calculateRequiredXP()) {
+        while (level < maxLevel() && xp >= calculateRequiredXP()) {
             xp -= calculateRequiredXP();
             level ++;
             skillToken = (int)Math.min(Integer.MAX_VALUE, (long)skillToken + tokensAtLevel(profession, level));
         }
-        if (level >= MAX_LEVEL) xp = 0;
+        if (level >= maxLevel()) xp = 0;
     }
 
     static int tokensAtLevel(Profession profession, int level) {
-        if (profession != Profession.MINER) return 1;
-        return switch(level) { case 5, 15 -> 2; case 10, 20 -> 3; default -> 1; };
+        return 1;
     }
 
     static int bonusTokensThrough(int level) {
@@ -64,7 +65,7 @@ public class PlayerProfile {
     }
 
     public int calculateRequiredXP() {
-        return level >= MAX_LEVEL ? 0 : 100 + (level - 1) * 50;
+        return level >= maxLevel() ? 0 : 100 + (level - 1) * 50;
     }
 }
 

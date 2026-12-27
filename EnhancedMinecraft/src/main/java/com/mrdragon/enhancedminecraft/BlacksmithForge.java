@@ -25,21 +25,21 @@ final class BlacksmithForge implements Listener {
     private static final Skill IRON_TOOLS = new Skill("smith_iron_tools", "Iron Tools", "Unlock iron axe, shovel and hoe crafting. Shared skill.", 1, 1, Material.IRON_PICKAXE, null, 0, START);
     private static final Skill IRON_WEAPONS = new Skill("smith_iron_weapons", "Iron Weapons", "Unlock iron sword and spear crafting. Shared skill.", 1, 1, Material.IRON_SWORD, null, 0, START);
     private static final Skill QUALITY = new Skill("smith_armor_quality", "Armor Quality", "Choose Armorsmith. Up to 5% extra durability per rank.", 3, 1, Material.GOLDEN_CHESTPLATE, null, 0, IRON);
-    private static final Skill PROTECTION = new Skill("smith_protection", "Protection", "Unlock Protection I-III for forging.", 3, 1, Material.ENCHANTED_BOOK, null, 0, QUALITY);
+    private static final Skill PROTECTION = new Skill("smith_protection", "Protection", "Unlock Protection I-III for forging.", 3, 1, Material.SHIELD, null, 0, QUALITY);
     private static final Skill DIAMOND = new Skill("smith_diamond_armor", "Diamond Armor", "Unlock crafting and quality forging for diamond armor.", 1, 1, Material.DIAMOND_CHESTPLATE, null, 0, PROTECTION);
-    private static final Skill REINFORCEMENT = new Skill("smith_reinforcement", "Reinforcement", "Unlock Unbreaking I-III.", 3, 1, Material.IRON_BLOCK, null, 0, DIAMOND);
-    private static final Skill UTILITY = new Skill("smith_armor_utility", "Armor Utility", "Helmet: Respiration; chestplate: Thorns; leggings: Swift Sneak; boots: Feather Falling.", 3, 1, Material.BOOK, null, 0, DIAMOND);
+    private static final Skill REINFORCEMENT = new Skill("smith_reinforcement", "Reinforcement", "Unlock Unbreaking I-III.", 3, 1, Material.IRON_INGOT, null, 0, DIAMOND);
+    private static final Skill UTILITY = new Skill("smith_armor_utility", "Armor Utility", "Helmet: Respiration; chestplate: Thorns; leggings: Swift Sneak; boots: Feather Falling.", 3, 1, Material.ENCHANTED_BOOK, null, 0, DIAMOND);
     private static final Skill DIAMOND_TOOLS = new Skill("smith_diamond_tools", "Diamond Tools", "Future Toolsmith skill.", 1, 1, Material.DIAMOND_PICKAXE, null, 0, IRON_TOOLS);
     private static final Skill DIAMOND_WEAPONS = new Skill("smith_diamond_weapons", "Diamond Weapons", "Future Weaponsmith skill.", 1, 1, Material.DIAMOND_SWORD, null, 0, IRON_WEAPONS);
     private static final Map<Integer, Skill> TREE = Map.of(49, START, 48, IRON_TOOLS, 40, IRON, 50, IRON_WEAPONS, 31, QUALITY, 22, PROTECTION, 13, DIAMOND, 4, REINFORCEMENT, 5, UTILITY);
     private record PlannedNode(Material icon, String name, int ranks, String description) {}
     private static final Map<Integer, PlannedNode> PLANNED_TREE = Map.ofEntries(
         Map.entry(47, new PlannedNode(Material.GOLDEN_PICKAXE, "Tool Quality", 3, "Toolsmith specialization; improved tool craftsmanship.")),
-        Map.entry(46, new PlannedNode(Material.ENCHANTED_BOOK, "Efficiency", 4, "Efficiency enchantments for forged tools.")),
+        Map.entry(46, new PlannedNode(Material.BOOK, "Efficiency", 4, "Efficiency enchantments for forged tools.")),
         Map.entry(37, new PlannedNode(Material.DIAMOND_PICKAXE, "Diamond Tools", 1, "Diamond tool crafting and forging.")),
         Map.entry(28, new PlannedNode(Material.SADDLE, "Tool Utility", 5, "Saddles and other utility recipes; unfinished design.")),
         Map.entry(51, new PlannedNode(Material.GOLDEN_SWORD, "Weapon Quality", 3, "Weaponsmith specialization; improved weapon craftsmanship.")),
-        Map.entry(52, new PlannedNode(Material.ENCHANTED_BOOK, "Sharpness", 3, "Sharpness enchantments for forged weapons.")),
+        Map.entry(52, new PlannedNode(Material.FLINT, "Sharpness", 3, "Sharpness enchantments for forged weapons.")),
         Map.entry(43, new PlannedNode(Material.BOW, "Bow Mastery", 4, "Bows, Power and Punch.")),
         Map.entry(44, new PlannedNode(Material.CROSSBOW, "Crossbow Mastery", 4, "Crossbows, Quick Charge, Piercing and Multishot.")),
         Map.entry(34, new PlannedNode(Material.SHIELD, "Shields", 1, "Shield crafting.")),

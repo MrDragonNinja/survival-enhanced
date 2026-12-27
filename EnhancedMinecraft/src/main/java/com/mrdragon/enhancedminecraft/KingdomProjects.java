@@ -8,15 +8,23 @@ import org.bukkit.event.*;
 import org.bukkit.event.block.BlockDropItemEvent;
 import org.bukkit.event.entity.EntityRegainHealthEvent;
 import org.bukkit.event.inventory.FurnaceStartSmeltEvent;
+import org.bukkit.event.inventory.FurnaceBurnEvent;
+import org.bukkit.event.inventory.FurnaceSmeltEvent;
+import org.bukkit.block.Furnace;
 import org.bukkit.inventory.ItemStack;
 
 final class KingdomProjects implements Listener {
     private final EnhancedMinecraft plugin;
     private final KingdomManager manager;
     private final Map<Boat,Double> originalSpeeds=new HashMap<>();
+    private final Map<FurnaceBurnEvent,Integer> originalBurnTimes=new WeakHashMap<>();
+    private final Set<FurnaceSmeltEvent> doubledSmelts=Collections.newSetFromMap(new WeakHashMap<>());
     KingdomProjects(EnhancedMinecraft plugin,KingdomManager manager){
         this.plugin=plugin; this.manager=manager;
         plugin.getConfig().addDefault("kingdom-upgrades.cost-step",0.5);
+        plugin.getConfig().addDefault("kingdom-upgrades.foundry.speed-per-rank",20.0);
+        plugin.getConfig().addDefault("kingdom-upgrades.foundry.fuel-saving-per-rank",5.0);
+        plugin.getConfig().addDefault("kingdom-upgrades.foundry.double-output-per-rank",2.0);
         for(KingdomUpgrade u:KingdomUpgrade.values())for(int i=0;i<u.resources.length;i++)plugin.getConfig().addDefault("kingdom-upgrades."+u.key()+".base-cost."+u.resources[i].name().toLowerCase(Locale.ROOT),u.base[i]);
         plugin.getConfig().options().copyDefaults(true);plugin.saveConfig();
         migrateCosts();
@@ -30,8 +38,48 @@ final class KingdomProjects implements Listener {
             else plugin.recordStat("kingdoms.migrated_ranks."+upgrade.name(),advanced);
         }
     }
-    private int rank(Block block,KingdomUpgrade upgrade){Kingdom k=manager.getKingdomAtChunk(block.getWorld().getName(),block.getX()>>4,block.getZ()>>4);return k==null?0:k.upgradeRank(upgrade);}
-    @EventHandler(ignoreCancelled=true) public void smelt(FurnaceStartSmeltEvent e){int r=rank(e.getBlock(),KingdomUpgrade.FOUNDRY);if(r>0)e.setTotalCookTime(Math.max(1,(int)Math.ceil(e.getTotalCookTime()/(1+0.10*r))));}
+    private int rank(Block block,KingdomUpgrade upgrade){Kingdom k=manager.getKingdomAtChunk(block.getWorld().getName(),block.getX()>>4,block.getZ()>>4);return k==null||(upgrade==KingdomUpgrade.FOUNDRY&&!plugin.kingdomUpkeep.protectedLand(k))?0:k.upgradeRank(upgrade);}
+    static double foundryRate(EnhancedMinecraft plugin,String key,double fallback){
+        double value=plugin.getConfig().getDouble("kingdom-upgrades.foundry."+key,fallback);
+        return Double.isFinite(value)?Math.max(0,Math.min(100,value)):fallback;
+    }
+    @EventHandler(ignoreCancelled=true) public void smelt(FurnaceStartSmeltEvent e){
+        int r=rank(e.getBlock(),KingdomUpgrade.FOUNDRY);
+        if(r>0)e.setTotalCookTime(Math.max(1,(int)Math.ceil(e.getTotalCookTime()/(1+foundryRate(plugin,"speed-per-rank",20)*r/100))));
+    }
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void burn(FurnaceBurnEvent e){
+        int r=rank(e.getBlock(),KingdomUpgrade.FOUNDRY);
+        if(r==0||!e.isBurning()||!e.willConsumeFuel()||e.getBurnTime()<=0)return;
+        double savings=Math.min(0.95,foundryRate(plugin,"fuel-saving-per-rank",5)*r/100);
+        int original=e.getBurnTime();
+        originalBurnTimes.put(e,original);
+        e.setBurnTime(Math.max(original,(int)Math.min(Short.MAX_VALUE,Math.ceil(original/(1-savings)))));
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void fuelStats(FurnaceBurnEvent e){
+        Integer original=originalBurnTimes.remove(e);
+        if(original==null||!e.isBurning()||!e.willConsumeFuel())return;
+        plugin.recordStat("resources.foundry_estimated_fuel_ticks_saved."+e.getFuel().getType().name(),Math.max(0,e.getBurnTime()-original));
+    }
+    @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void bonusMetal(FurnaceSmeltEvent e){
+        int r=rank(e.getBlock(),KingdomUpgrade.FOUNDRY);
+        if(r==0||Math.random()>=foundryRate(plugin,"double-output-per-rank",2)*r/100)return;
+        Material expected=switch(e.getSource().getType()){
+            case RAW_IRON -> Material.IRON_INGOT;
+            case RAW_GOLD -> Material.GOLD_INGOT;
+            case RAW_COPPER -> Material.COPPER_INGOT;
+            default -> null;
+        };
+        ItemStack result=e.getResult();
+        if(expected==null||result.getType()!=expected||result.getAmount()!=1||!(e.getBlock().getState() instanceof Furnace furnace))return;
+        ItemStack existing=furnace.getInventory().getResult();
+        if(existing!=null&&!existing.getType().isAir()&&(!existing.isSimilar(result)||existing.getAmount()+2>Math.min(existing.getMaxStackSize(),furnace.getInventory().getMaxStackSize())))return;
+        ItemStack doubled=result.clone();doubled.setAmount(2);e.setResult(doubled);doubledSmelts.add(e);
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void bonusStats(FurnaceSmeltEvent e){
+        if(!doubledSmelts.remove(e)||e.getResult().getAmount()!=2)return;
+        Material expected=switch(e.getSource().getType()){case RAW_IRON->Material.IRON_INGOT;case RAW_GOLD->Material.GOLD_INGOT;case RAW_COPPER->Material.COPPER_INGOT;default->null;};
+        if(expected==e.getResult().getType())plugin.recordStat("resources.foundry_bonus."+expected.name(),1);
+    }
     @EventHandler(ignoreCancelled=true) public void heal(EntityRegainHealthEvent e){if(e.getEntity() instanceof Player p && e.getRegainReason()==EntityRegainHealthEvent.RegainReason.SATIATED)e.setAmount(e.getAmount()*(1+0.05*plugin.kingdomRank(p,KingdomUpgrade.BARRACKS,true)));}
     @EventHandler(priority=EventPriority.HIGH,ignoreCancelled=true) public void wood(BlockDropItemEvent e){
         Player p=e.getPlayer(); if(p.getGameMode()!=GameMode.SURVIVAL)return;

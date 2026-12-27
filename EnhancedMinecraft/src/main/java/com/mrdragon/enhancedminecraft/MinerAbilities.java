@@ -28,6 +28,11 @@ public final class MinerAbilities implements Listener {
         this.plugin = plugin;
         this.profiles = profiles;
         this.stats = stats;
+        var c=plugin.getConfig();
+        c.addDefault("miner.abilities.eye-food-cost",1.0);
+        c.addDefault("miner.abilities.excavate-food-costs",List.of(2.0,3.0,5.0,8.0));
+        c.addDefault("miner.abilities.minimum-food",6);
+        c.options().copyDefaults(true); plugin.saveConfig();
     }
 
     private int rank(Player player, Skill skill) {
@@ -56,6 +61,9 @@ public final class MinerAbilities implements Listener {
         if (rank(p, MinerSkills.EYE_FOR_ORE) > 0) {
             event.setCancelled(true);
             if (ready(p, "eye")) openEye(p);
+        } else if (rank(p, MinerSkills.GUIDING_LIGHT) > 0) {
+            event.setCancelled(true);
+            plugin.toggleCaveLight(p);
         } else if (rank(p, MinerSkills.EXCAVATE) > 0) {
             event.setCancelled(true);
             if (ready(p, "excavate")) excavate(p);
@@ -96,7 +104,18 @@ public final class MinerAbilities implements Listener {
         if (e.getView().getTopInventory().getHolder() instanceof EyeHolder) e.setCancelled(true);
     }
 
+    private boolean enoughFood(Player p) {
+        if(p.getFoodLevel() >= Math.max(1,Math.min(20,plugin.getConfig().getInt("miner.abilities.minimum-food",6)))) return true;
+        p.sendMessage("You are too hungry to use this ability."); return false;
+    }
+
+    private void charge(Player p, double points) {
+        if(!Double.isFinite(points)||points<=0)return;
+        p.setExhaustion(p.getExhaustion()+(float)(points*4));
+    }
+
     private void locate(Player p, Material ore) {
+        if(!enoughFood(p))return;
         Location origin = p.getLocation();
         World world = p.getWorld();
         Material deep = Material.getMaterial("DEEPSLATE_" + ore.name());
@@ -115,6 +134,7 @@ public final class MinerAbilities implements Listener {
         }
         setCooldown(p,"eye",30000);
         if (best == null) { p.sendMessage("No matching ore within 16 blocks."); return; }
+        charge(p,plugin.getConfig().getDouble("miner.abilities.eye-food-cost",1.0));
         Block target = best;
         BlockDisplay previous = highlights.remove(p.getUniqueId());
         if (previous != null) previous.remove();
@@ -139,10 +159,15 @@ public final class MinerAbilities implements Listener {
     }
 
     private void excavate(Player p) {
+        if(!enoughFood(p))return;
         Block center = p.getTargetBlockExact(5);
         if (center == null || !eligible(center)) { p.sendMessage("Look at a mineable terrain block first."); return; }
         if (!plugin.canBreakKingdomBlock(p, center)) { p.sendMessage("You cannot excavate protected territory."); return; }
         int radius = 1 + rank(p, MinerSkills.EXCAVATE_LARGER);
+        int volume=(2*radius+1)*(2*radius+1)*(2*radius+1);
+        List<Double> costs=plugin.getConfig().getDoubleList("miner.abilities.excavate-food-costs");
+        double fullCost=costs.size()>=4?costs.get(Math.min(3,radius-1)):new double[]{2,3,5,8}[Math.min(3,radius-1)];
+        double perBlock=fullCost/volume;
         int cooldown = 30 - 2 * rank(p, MinerSkills.EXCAVATE_FASTER);
         setCooldown(p,"excavate",cooldown*1000L);
         List<Block> blocks = new ArrayList<>();
@@ -156,13 +181,15 @@ public final class MinerAbilities implements Listener {
         Material tool = p.getInventory().getItemInMainHand().getType();
         new BukkitRunnable() {
             int index;
+            double pendingCost;
             public void run() {
                 if (!p.isOnline() || p.getWorld() != w || p.getGameMode() != GameMode.SURVIVAL || rank(p, MinerSkills.EXCAVATE) == 0 || p.getLocation().distanceSquared(center.getLocation()) > 144 || p.getInventory().getHeldItemSlot() != slot || p.getInventory().getItemInMainHand().getType() != tool) { cancel(); return; }
                 for (int count = 0; count < 24 && index < blocks.size(); count++) {
                     Block b = blocks.get(index++);
-                    if (p.getInventory().getItemInMainHand().getType() != tool) { cancel(); return; }
-                    if (w.isChunkLoaded(b.getX() >> 4, b.getZ() >> 4) && eligible(b) && plugin.canBreakKingdomBlock(p, b) && (!PlayerListener.isOre(b.getType()) || b.isPreferredTool(p.getInventory().getItemInMainHand()))) p.breakBlock(b);
+                    if (p.getInventory().getItemInMainHand().getType() != tool) { charge(p,pendingCost); cancel(); return; }
+                    if (w.isChunkLoaded(b.getX() >> 4, b.getZ() >> 4) && eligible(b) && plugin.canBreakKingdomBlock(p, b) && (!PlayerListener.isOre(b.getType()) || b.isPreferredTool(p.getInventory().getItemInMainHand()))) { if(p.breakBlock(b)) pendingCost+=perBlock; }
                 }
+                charge(p,pendingCost); pendingCost=0;
                 if (index >= blocks.size()) cancel();
             }
         }.runTaskTimer(plugin, 1L, 1L);

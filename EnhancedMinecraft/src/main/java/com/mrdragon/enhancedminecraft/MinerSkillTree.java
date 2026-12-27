@@ -49,6 +49,13 @@ public class MinerSkillTree implements Listener {
         nodes(MinerSkills.JEWELERS_VISION, 1, 28);
         nodes(MinerSkills.BETTER_ORE, 1, 37);
         nodes(MinerSkills.EYE_FOR_ORE, 1, 46);
+        nodes(MinerSkills.GUIDING_LIGHT, 1, 43);
+        nodes(MinerSkills.CAVE_AGILITY, 1, 51);
+        nodes(MinerSkills.SOFT_LANDING, 1, 52);
+        nodes(MinerSkills.DEEP_BREATH, 1, 34);
+        nodes(MinerSkills.CAVE_ENDURANCE, 1, 25);
+        nodes(MinerSkills.ADRENALINE, 1, 16);
+        nodes(MinerSkills.SURVIVAL_INSTINCT, 1, 7);
     }
 
     private static void nodes(Skill skill, int rank, int... slots) {
@@ -75,21 +82,6 @@ public class MinerSkillTree implements Listener {
 
     private void refreshItems(Inventory inventory, PlayerProfile profile) {
         SLOTS.forEach((slot, node) -> inventory.setItem(slot, createSkillItem(node, profile)));
-        placeholder(inventory, Material.EMERALD, "Specialization locked", 51);
-        placeholder(inventory, Material.EMERALD, "Coming soon", 52);
-        placeholder(inventory, Material.EMERALD, "Coming soon", 43);
-        placeholder(inventory, Material.EMERALD, "Coming soon", 34);
-        placeholder(inventory, Material.EMERALD, "Coming soon", 25);
-        placeholder(inventory, Material.EMERALD, "Coming soon", 16);
-    }
-
-    private void placeholder(Inventory inventory, Material material, String name, int slot) {
-        ItemStack item = new ItemStack(material);
-        ItemMeta meta = item.getItemMeta();
-        meta.displayName(mm.deserialize("<!italic><gray>" + name));
-        meta.lore(List.of(mm.deserialize("<!italic><red>Coming soon")));
-        item.setItemMeta(meta);
-        inventory.setItem(slot, item);
     }
 
     private ItemStack createSkillItem(Node node, PlayerProfile profile) {
@@ -111,7 +103,7 @@ public class MinerSkillTree implements Listener {
                 Component.empty(),
                 mm.deserialize("<!italic><gray>" + skill.description),
                 mm.deserialize("<!italic><gray>" + rankDetails(skill, displayedRank)),
-                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill)) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
+                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || MinerSkills.GREEN.contains(skill)) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
                 Component.empty(),
                 mm.deserialize("<!italic><yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " Skill Token")),
                 mm.deserialize("<!italic><gray>Available tokens: <white>" + profile.skillToken),
@@ -123,6 +115,7 @@ public class MinerSkillTree implements Listener {
     }
 
     private String rankDetails(Skill skill, int rank) {
+        if (skill == MinerSkills.GUIDING_LIGHT) return "Light level: " + (rank * 5) + "; costs half a drumstick/minute";
         if (skill == MinerSkills.EXCAVATE_LARGER) return "Cube size: " + (3 + 2 * rank) + " blocks per side";
         if (skill == MinerSkills.EXCAVATE_FASTER) return "Cooldown: " + (30 - 2 * rank) + " seconds";
         if (skill == MinerSkills.EXCAVATE) return "Cooldown: 30 seconds";

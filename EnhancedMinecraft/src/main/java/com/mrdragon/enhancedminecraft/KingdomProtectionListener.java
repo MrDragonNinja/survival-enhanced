@@ -23,7 +23,7 @@ public class KingdomProtectionListener implements Listener {
 
     @EventHandler(ignoreCancelled = true, priority = org.bukkit.event.EventPriority.HIGHEST)
     public void onExplosion(org.bukkit.event.entity.EntityExplodeEvent event) {
-        if (event.getEntity() instanceof org.bukkit.entity.TNTPrimed || event.getEntity() instanceof org.bukkit.entity.minecart.ExplosiveMinecart) {
+        if (event.getEntity() instanceof org.bukkit.entity.TNTPrimed || event.getEntity() instanceof org.bukkit.entity.minecart.ExplosiveMinecart || event.getEntity() instanceof org.bukkit.entity.Creeper) {
             event.blockList().removeIf(this::protectedBlock);
         }
     }

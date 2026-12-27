@@ -9,6 +9,9 @@ load: POSTWORLD
 authors: [ MrDragon ]
 
 commands:
+  help:
+    description: EnhancedMinecraft gameplay and command guide
+    usage: /help [topic]
   class:
     description: Manage your profession
     usage: /class

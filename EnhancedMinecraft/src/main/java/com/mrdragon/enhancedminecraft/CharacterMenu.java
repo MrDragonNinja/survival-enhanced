@@ -71,7 +71,7 @@ public final class CharacterMenu implements Listener {
         List<Component> lore = new ArrayList<>();
         lore.add(text("<gray>Profession: <aqua>" + profile.profession));
         lore.add(text("<gray>Level: <green>" + profile.level));
-        lore.add(text("<gray>XP: <yellow>" + (profile.level >= PlayerProfile.MAX_LEVEL ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())));
+        lore.add(text("<gray>XP: <yellow>" + (profile.level >= profile.maxLevel() ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())));
         lore.add(text("<gray>Skill tokens: <white>" + profile.skillToken));
         lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
         List<String> bonuses=new ArrayList<>();
@@ -164,9 +164,9 @@ public final class CharacterMenu implements Listener {
             } else if (elapsed(holder) >= WAIT) {
                 holder.confirmationStart = -1;
                 if (plugin.retireCharacter(player, holder.profile)) {
-                    player.sendMessage(text("<green>Character retired. Use /class select to create a new character."));
+                    player.sendMessage(text("<green>Character retired. Choose a new profession."));
                     plugin.getServer().getScheduler().runTask(plugin, () -> {
-                        if (player.getOpenInventory().getTopInventory() == holder.getInventory()) player.closeInventory();
+                        if (player.isOnline() && player.getOpenInventory().getTopInventory() == holder.getInventory()) plugin.openProfessionSelection(player);
                     });
                 } else {
                     player.sendMessage(text("<red>Retirement failed. Your character was not reset."));

@@ -2,6 +2,8 @@ package com.mrdragon.enhancedminecraft;
 
 import io.papermc.paper.event.inventory.ItemCraftedEvent;
 import net.kyori.adventure.text.Component;
+import net.kyori.adventure.text.format.NamedTextColor;
+import net.kyori.adventure.text.format.TextDecoration;
 import org.bukkit.*;
 import org.bukkit.command.*;
 import org.bukkit.entity.*;
@@ -121,8 +123,67 @@ final class ServerStatistics implements Listener,TabExecutor {
     private static final class Menu implements InventoryHolder{
         final Inventory inventory;final int category,window,page;Menu(int category,int window,int page){this.category=category;this.window=window;this.page=page;inventory=Bukkit.createInventory(this,54,Component.text(category<0?"Server Statistics":CATEGORIES[category]+" Statistics"));}public Inventory getInventory(){return inventory;}
     }
-    private ItemStack icon(Material material,String name,String... lore){ItemStack item=new ItemStack(material);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(name));meta.lore(Arrays.stream(lore).map(Component::text).toList());item.setItemMeta(meta);return item;}
-    private String pretty(String key){return key.replace('_',' ').replace("."," / ");}
+    private ItemStack icon(Material material,String name,String... lore){ItemStack item=new ItemStack(material);ItemMeta meta=item.getItemMeta();meta.displayName(Component.text(name,NamedTextColor.GOLD).decoration(TextDecoration.ITALIC,false));meta.lore(Arrays.stream(lore).map(line->Component.text(line,line.startsWith("Total:")?NamedTextColor.GREEN:NamedTextColor.GRAY).decoration(TextDecoration.ITALIC,false)).toList());item.setItemMeta(meta);return item;}
+    private String pretty(String key){
+        String[] words=key.replace('_',' ').replace('.',' ').strip().split(" +");StringJoiner title=new StringJoiner(" ");
+        for(String word:words)if(!word.isEmpty())title.add(word.substring(0,1).toUpperCase(Locale.ROOT)+word.substring(1).toLowerCase(Locale.ROOT));return title.toString();
+    }
+    private String metricName(String key){
+        int dot=key.indexOf('.');if(dot<0)return pretty(key);
+        String type=key.substring(0,dot),item=pretty(key.substring(dot+1));
+        return switch(type){
+            case "smelting_output"->item+" Smelted";
+            case "smelting_input"->item+" Used in Smelting";
+            case "harvested"->item+" Collected";
+            case "crop_harvest"->item+" Harvested";
+            case "blocks"->item+" Blocks Broken";
+            case "ore_base"->item+" Base Drops";
+            case "ore_fortune_extra"->item+" Fortune Extra Drops";
+            case "ore_vanilla_including_fortune"->item+" Vanilla Drops (with Fortune)";
+            case "bonus"->item+" Bonus Drops";
+            case "foundry_bonus"->item+" Foundry Bonus";
+            case "foundry_estimated_fuel_ticks_saved"->item+" Estimated Fuel Time Saved";
+            case "crafted_output","crafted"->item+" Crafted";
+            case "auto_crafted_output","auto_crafted"->item+" Auto-Crafted";
+            case "crafting_input","auto_crafting_input"->item+" Used in Crafting";
+            case "projects"->item+" Contributed to Projects";
+            case "upkeep"->item+" Paid for Upkeep";
+            case "forging"->item+" Used in Forging";
+            case "repairs"->item+" Used for Repairs";
+            case "repaired"->item+" Repaired";
+            case "forged"->item+" Forged";
+            case "broken"->item+" Broken";
+            case "consumed"->item+" Consumed";
+            case "quality"->item+" Quality Items";
+            case "score"->"Forge Score: "+item+" / 6";
+            case "xp"->item+" XP Earned";
+            case "online_ticks"->item+" Time Played";
+            case "travel"->item.replace(" Cm","")+" Distance";
+            case "kills"->item+" Kills";
+            case "death_causes"->"Deaths: "+item;
+            case "current"->"Current: "+item;
+            default->pretty(key);
+        };
+    }
+    private Material metricIcon(int category,String key){
+        String tail=key.substring(key.lastIndexOf('.')+1);Material material=Material.matchMaterial(tail.toUpperCase(Locale.ROOT));
+        if(material!=null&&material.isItem()&&!material.isAir())return material;
+        for(Profession profession:Profession.values())if(tail.equalsIgnoreCase(profession.name()))return switch(profession){case MINER->Material.DIAMOND_PICKAXE;case BLACKSMITH->Material.ANVIL;case FARMER->Material.WHEAT;case WARRIOR->Material.IRON_SWORD;};
+        for(KingdomUpgrade upgrade:KingdomUpgrade.values())if(tail.equalsIgnoreCase(upgrade.name()))return upgrade.icon;
+        if(key.contains("horse"))return Material.SADDLE;if(key.contains("boat"))return Material.OAK_BOAT;
+        if(key.startsWith("deaths")||key.startsWith("death_causes"))return Material.BONE;
+        if(key.startsWith("kills"))return Material.IRON_SWORD;
+        if(key.startsWith("quality")||key.startsWith("score"))return Material.ANVIL;
+        if(key.startsWith("enchantments"))return Material.ENCHANTED_BOOK;
+        if(key.startsWith("current.skill_users"))return Material.BOOK;
+        return ICONS[category];
+    }
+    private String metricValue(String key,long value){
+        if(key.startsWith("online_ticks."))return String.format(Locale.ROOT,"Total: %,.2f hours",value/72000.0);
+        if(key.startsWith("travel."))return String.format(Locale.ROOT,"Total: %,.2f km",value/100000.0);
+        if(key.startsWith("foundry_estimated_fuel_ticks_saved."))return String.format(Locale.ROOT,"Estimated extra burn time: %,.1f seconds",value/20.0);
+        return String.format(Locale.ROOT,"Total: %,d",value);
+    }
     private long count(Map<String,Long> map,String prefix){return map.entrySet().stream().filter(e->e.getKey().startsWith(prefix)).mapToLong(Map.Entry::getValue).sum();}
     private String ratio(double numerator,double denominator){return denominator>0?String.format(Locale.ROOT,"%.1f",numerator/denominator):"No data";}
     private void summary(Inventory inv,int category,Map<String,Long> all){
@@ -153,7 +214,7 @@ final class ServerStatistics implements Listener,TabExecutor {
     private void open(Player player,int category,int window,int page){if(!player.isOp())return;Menu menu=new Menu(category,window,page);Inventory inv=menu.inventory;
         if(category<0){for(int i=0;i<CATEGORIES.length;i++)inv.setItem(11+i,icon(ICONS[i],CATEGORIES[i],"Click to view statistics"));inv.setItem(49,icon(Material.PAPER,"Export CSV","Click to export all daily counters"));}
         else{Map<String,Long> all=totals(WINDOWS[window]);all.putAll(snapshot());List<Map.Entry<String,Long>> metrics=all.entrySet().stream().filter(e->e.getKey().startsWith(PREFIXES[category])).toList();int max=Math.max(0,(metrics.size()-1)/36);page=Math.min(max,page);menu=new Menu(category,window,page);inv=menu.inventory;summary(inv,category,all);
-            for(int i=0;i<36&&page*36+i<metrics.size();i++){var entry=metrics.get(page*36+i);String key=entry.getKey().substring(PREFIXES[category].length());inv.setItem(9+i,icon(ICONS[category],pretty(key),String.format(Locale.ROOT,"%,d",entry.getValue()),key.startsWith("current.")?"Current snapshot":"Recorded during selected period"));}
+            for(int i=0;i<36&&page*36+i<metrics.size();i++){var entry=metrics.get(page*36+i);String key=entry.getKey().substring(PREFIXES[category].length());inv.setItem(9+i,icon(metricIcon(category,key),metricName(key),metricValue(key,entry.getValue()),key.startsWith("current.")?"Current snapshot":"Recorded during selected period"));}
             if(page>0)inv.setItem(45,icon(Material.ARROW,"Previous page"));inv.setItem(46,icon(Material.COMPASS,"Back"));inv.setItem(49,icon(Material.CLOCK,new String[]{"Today (UTC)","Last 7 days","Last 30 days","All time"}[window],"Click to change time range","Page "+(page+1)+" / "+(max+1)));if(page<max)inv.setItem(53,icon(Material.ARROW,"Next page"));}
         player.openInventory(inv);
     }

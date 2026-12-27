@@ -20,8 +20,13 @@ final class SurvivalRules implements Listener {
     SurvivalRules(EnhancedMinecraft plugin){
         this.plugin=plugin;
         var config=plugin.getConfig();
-        config.addDefault("survival.food.hunger-multiplier",0.6);
-        config.addDefault("survival.food.saturation-multiplier",0.6);
+        if(!config.getBoolean("survival.food.half-food-migrated",false)){
+            for(String key: java.util.List.of("survival.food.hunger-multiplier","survival.food.saturation-multiplier"))
+                if(!config.isSet(key)||Math.abs(config.getDouble(key)-0.6)<0.000001)config.set(key,0.5);
+            config.set("survival.food.half-food-migrated",true);
+        }
+        config.addDefault("survival.food.hunger-multiplier",0.5);
+        config.addDefault("survival.food.saturation-multiplier",0.5);
         config.addDefault("survival.food.exempt-at-or-below",2);
         config.addDefault("survival.disable-mending",true);
         config.addDefault("survival.disable-enchanting-table",true);
@@ -49,10 +54,10 @@ final class SurvivalRules implements Listener {
         if(!(e.getEntity() instanceof Player p)||e.getItem()==null)return;
         var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null||food.nutrition()<=plugin.getConfig().getInt("survival.food.exempt-at-or-below",2))return;
         int before=p.getFoodLevel(); float saturation=p.getSaturation();
-        int restored=Math.max(1,(int)Math.round(food.nutrition()*factor("survival.food.hunger-multiplier",0.6)));
+        int restored=Math.max(1,(int)Math.round(food.nutrition()*factor("survival.food.hunger-multiplier",0.5)));
         e.setFoodLevel(Math.min(e.getFoodLevel(),before+restored));
         float vanillaSaturation=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation());
-        float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.6));
+        float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.5));
         float difference=Math.max(0,vanillaSaturation-adjusted);
         if(difference>0)Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||p.isDead())return;p.setSaturation(Math.max(0,p.getSaturation()-difference));p.sendHealthUpdate();});
     }

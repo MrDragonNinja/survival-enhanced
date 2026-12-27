@@ -86,10 +86,10 @@ final class ProgressionEffects {
     void previewSound(Player p,String style) {
         sound(p,switch(style) { case "tap" -> 5; case "chime" -> 25; case "layered" -> 80; default -> throw new IllegalArgumentException(); });
     }
-    private int strength(int level) { return level==PlayerProfile.MAX_LEVEL?3:level%5==0?2:1; }
+    private int strength(Profession profession,int level) { return level==PlayerProfile.maxLevel(profession)?3:level%5==0?2:1; }
     private boolean valid(Player p,World world) { return p.isOnline() && p.getWorld().equals(world); }
     void levelSound(Player p,Profession profession,int level) {
-        int strength=strength(level);
+        int strength=strength(profession,level);
         World w=p.getWorld(); Location origin=p.getLocation();
         float volume=0.32f+strength*0.09f;
         w.playSound(origin,Sound.BLOCK_NOTE_BLOCK_BASS,volume,0.60f);
@@ -126,7 +126,7 @@ final class ProgressionEffects {
     }
     void animation(Player p,Profession profession,int level,String style) {
         if(!List.of("ring","spiral","burst","aura","combined").contains(style)) throw new IllegalArgumentException();
-        int strength=strength(level);
+        int strength=strength(profession,level);
         World w=p.getWorld(); Location ground=p.getLocation().clone().add(0,0.10,0);
         boolean ring=style.equals("ring")||style.equals("combined");
         boolean spiral=style.equals("spiral")||style.equals("combined");
@@ -177,7 +177,7 @@ final class ProgressionEffects {
         }
     }
     void level(Player p, Profession profession, int oldLevel, int level, int tokens, boolean preview) {
-        boolean mastery=level==PlayerProfile.MAX_LEVEL;
+        boolean mastery=level==PlayerProfile.maxLevel(profession);
         String prefix=preview?"<gray>[Preview] ":"";
         p.sendMessage(mm.deserialize(prefix+"<gold>["+name(profession)+"] <green>LEVEL UP! <white>Level "+oldLevel+" -> "+level+" <aqua>(+"+tokens+" Skill Token"+(tokens==1?"":"s")+")"));
         p.showTitle(Title.title(mm.deserialize(mastery?"<gold><bold>PROFESSION MASTERED":"<gold><bold>LEVEL UP!"),mm.deserialize("<white>"+name(profession)+" "+oldLevel+" -> "+level+" <aqua>+"+tokens+" Token"+(tokens==1?"":"s")),Title.Times.times(Duration.ofMillis(150),Duration.ofSeconds(2),Duration.ofMillis(400))));
