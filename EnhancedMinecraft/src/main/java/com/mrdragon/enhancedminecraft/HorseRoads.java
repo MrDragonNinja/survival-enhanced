@@ -28,10 +28,12 @@ final class HorseRoads implements Listener {
     }
     private void tick(){
         Set<Horse> ridden=new HashSet<>();double bonus=plugin.getConfig().getDouble("horse-roads.speed-bonus",0.75);if(!Double.isFinite(bonus))bonus=0.75;bonus=Math.max(0,Math.min(3,bonus));
-        for(Player p:Bukkit.getOnlinePlayers())if(p.getVehicle() instanceof Horse h&&nearPath(h)){
+        for(Player p:Bukkit.getOnlinePlayers())if(p.getVehicle() instanceof Horse h
+                && !h.getPassengers().isEmpty() && h.getPassengers().getFirst().equals(p) && nearPath(h)){
+            double roadBonus = plugin.hasTrait(p, "trail_rider") ? (1 + bonus) * 1.15 - 1 : bonus;
             AttributeInstance a=h.getAttribute(Attribute.MOVEMENT_SPEED);if(a==null)continue;
-            AttributeModifier old=a.getModifier(key);if(old!=null&&old.getAmount()!=bonus){a.removeModifier(old);old=null;}
-            if(old==null&&bonus>0)a.addTransientModifier(new AttributeModifier(key,bonus,AttributeModifier.Operation.MULTIPLY_SCALAR_1));ridden.add(h);
+            AttributeModifier old=a.getModifier(key);if(old!=null&&old.getAmount()!=roadBonus){a.removeModifier(old);old=null;}
+            if(old==null&&roadBonus>0)a.addTransientModifier(new AttributeModifier(key,roadBonus,AttributeModifier.Operation.MULTIPLY_SCALAR_1));ridden.add(h);
         }
         for(Horse h:active)if(!ridden.contains(h))clear(h);active.clear();active.addAll(ridden);
     }

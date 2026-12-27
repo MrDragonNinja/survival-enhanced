@@ -12,14 +12,23 @@ public final class CharacterMenuHolder implements InventoryHolder {
     final UUID owner;
     final PlayerProfile profile;
     final boolean details;
+    final boolean skillReset;
+    PlayerProfile.SkillReset resetPreview;
+    boolean resetCanConfirm;
     long confirmationStart = -1;
     private final Inventory inventory;
 
     CharacterMenuHolder(UUID owner, PlayerProfile profile, boolean details) {
+        this(owner, profile, details, false);
+    }
+
+    CharacterMenuHolder(UUID owner, PlayerProfile profile, boolean details, boolean skillReset) {
         this.owner = owner;
         this.profile = profile;
         this.details = details;
-        inventory = Bukkit.createInventory(this, 54, Component.text(details ? "Character Statistics" : "Character Overview"));
+        this.skillReset = skillReset;
+        inventory = Bukkit.createInventory(this, skillReset ? 27 : 54,
+                Component.text(skillReset ? "Reset Skill Tree" : details ? "Character Statistics" : "Character Overview"));
     }
 
     @Override

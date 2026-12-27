@@ -168,7 +168,7 @@ final class CaveExplorer implements Listener {
         else { int rank = rank(p, MinerSkills.CAVE_ENDURANCE); if (rank > 0 && underground(p)) event.setExhaustion(event.getExhaustion() * (1 - 0.10f * rank)); }
     }
 
-    private void clear(Player p) {
+    void clear(Player p) {
         UUID id = p.getUniqueId();
         enabled.remove(id); removeLight(id); adrenaline.remove(id);
         if (speedApplied.remove(id)) stats.removeTemporaryModifier(p, Stat.MOVEMENT_SPEED, "cave_explorer");

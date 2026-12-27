@@ -14,11 +14,13 @@ import org.bukkit.inventory.ItemStack;
 import org.bukkit.inventory.meta.ItemMeta;
 
 import java.util.HashMap;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
 public class MinerSkillTree implements Listener {
+    private static final int RESET_SLOT = 53;
     private final MiniMessage mm = MiniMessage.miniMessage();
     private final HashMap<UUID, PlayerProfile> profiles;
     private final StatManager statManager;
@@ -77,6 +79,12 @@ public class MinerSkillTree implements Listener {
         backMeta.displayName(mm.deserialize("<!italic><yellow>Back to Character Overview"));
         back.setItemMeta(backMeta);
         inventory.setItem(45, back);
+        ItemStack reset = new ItemStack(Material.GRINDSTONE);
+        ItemMeta resetMeta = reset.getItemMeta();
+        resetMeta.displayName(mm.deserialize("<!italic><gold>Reset Skill Tree"));
+        resetMeta.lore(List.of(mm.deserialize("<!italic><yellow>Click to preview your new level.")));
+        reset.setItemMeta(resetMeta);
+        inventory.setItem(RESET_SLOT, reset);
         player.openInventory(inventory);
     }
 
@@ -86,46 +94,75 @@ public class MinerSkillTree implements Listener {
 
     private ItemStack createSkillItem(Node node, PlayerProfile profile) {
         Skill skill = node.skill();
-        int rank = profile.getSkillLevel(skill.id);
-        int displayedRank = Math.min(skill.maxLevel, rank + 1);
+        int rank = Math.min(skill.maxLevel, profile.getSkillLevel(skill.id));
+        boolean maxed = rank == skill.maxLevel;
         boolean locked = !MinerSkills.specializationAllowed(profile, skill);
         ItemStack item = new ItemStack(skill.icon);
         ItemMeta meta = item.getItemMeta();
         String status;
         if (locked) status = "<red>Locked: another specialization chosen";
-        else if (rank >= displayedRank) status = "<green>Unlocked";
+        else if (maxed) status = "<green>Max rank";
         else if (!skill.meetsPrerequisite(profile)) status = "<red>Requires " + skill.prerequisite.name + " rank 1";
         else if (profile.skillToken < skill.cost) status = "<red>Not enough skill tokens";
-        else status = "<green>Click to unlock";
-        meta.displayName(mm.deserialize("<!italic><gold>" + skill.name + (skill.maxLevel > 1 ? " " + displayedRank : "")));
-        meta.lore(List.of(
-                mm.deserialize("<!italic><gray>Rank: <white>" + rank + "/" + skill.maxLevel),
-                Component.empty(),
-                mm.deserialize("<!italic><gray>" + skill.description),
-                mm.deserialize("<!italic><gray>" + rankDetails(skill, displayedRank)),
-                mm.deserialize((MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || MinerSkills.GREEN.contains(skill)) ? "<!italic><yellow>Choosing this path locks the other specializations." : "<!italic><gray>Shared skill: no specialization lock"),
-                Component.empty(),
-                mm.deserialize("<!italic><yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " Skill Token")),
-                mm.deserialize("<!italic><gray>Available tokens: <white>" + profile.skillToken),
-                mm.deserialize("<!italic>" + status)
-        ));
-        meta.setEnchantmentGlintOverride(rank >= displayedRank);
+        else status = rank == 0 ? "<green>Click to unlock" : "<green>Click to upgrade";
+        meta.displayName(mm.deserialize("<!italic><gold>" + skill.name));
+        List<String> lore = new ArrayList<>();
+        lore.add("<gray>Rank: <white>" + rank + "/" + skill.maxLevel);
+        for (String line : skill.description.split("\\n")) lore.add("<gray>" + line);
+        if (skill == MinerSkills.STARTER && !profile.minerStarterRewardClaimed) lore.add("<gray>Includes a one-time stone pickaxe.");
+        if (skill == MinerSkills.EYE_FOR_ORE) lore.add("<gray>Search cooldown applies even if no ore is found.");
+        if (oreBonus(skill)) {
+            lore.add("<gray>Applies after Fortune. One bonus per block.");
+        }
+        lore.add(rank == 0 ? "<gray>Current bonus: <white>Not unlocked" : "<gray>Current bonus: <green>" + rankDetails(skill, rank));
+        if (!maxed) {
+            lore.add("<gray>Next rank: <yellow>" + rankDetails(skill, rank + 1));
+            lore.add("<yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " skill token"));
+            lore.add("<gray>Available tokens: <white>" + profile.skillToken);
+        }
+        if (MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || MinerSkills.GREEN.contains(skill)) {
+            lore.add("<gray>Choosing this path locks other specializations.");
+        }
+        lore.add(status);
+        meta.lore(lore.stream().map(line -> mm.deserialize("<!italic>" + line)).toList());
+        meta.setEnchantmentGlintOverride(maxed);
         item.setItemMeta(meta);
         return item;
     }
 
     private String rankDetails(Skill skill, int rank) {
-        if (skill == MinerSkills.GUIDING_LIGHT) return "Light level: " + (rank * 5) + "; costs half a drumstick/minute";
-        if (skill == MinerSkills.EXCAVATE_LARGER) return "Cube size: " + (3 + 2 * rank) + " blocks per side";
-        if (skill == MinerSkills.EXCAVATE_FASTER) return "Cooldown: " + (30 - 2 * rank) + " seconds";
-        if (skill == MinerSkills.EXCAVATE) return "Cooldown: 30 seconds";
-        if (skill == MinerSkills.EYE_FOR_ORE) return "Range: 16 blocks; cooldown: 30 seconds";
-        if (skill == MinerSkills.DOUBLE_ORE || skill == MinerSkills.BETTER_ORE || skill == MinerSkills.TRIPLE_ORE || skill == MinerSkills.QUADRUPLE_ORE) {
+        String amount = java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100);
+        String percent = amount + "%";
+        if (skill == MinerSkills.GUIDING_LIGHT) return "Light level " + rank * 5;
+        if (skill == MinerSkills.EXCAVATE_LARGER) return (3 + 2 * rank) + " blocks per side";
+        if (skill == MinerSkills.EXCAVATE_FASTER) return (30 - 2 * rank) + "-second cooldown";
+        if (skill == MinerSkills.EXCAVATE) return "3×3×3 area, 30-second base cooldown";
+        if (skill == MinerSkills.EYE_FOR_ORE) return "16-block range, 30-second cooldown";
+        if (skill == MinerSkills.BETTER_ORE) return "+" + amount + " points to the +1 drop chance";
+        if (oreBonus(skill)) {
             int extra = skill == MinerSkills.TRIPLE_ORE ? 2 : skill == MinerSkills.QUADRUPLE_ORE ? 3 : 1;
-            return "Chance: <green>" + java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100) + "% <gray>for +" + extra + " extra drops";
+            return percent + " chance for +" + extra + (extra == 1 ? " drop" : " drops");
         }
-        if (skill == MinerSkills.JEWELERS_VISION) return "Unlocks: " + switch (rank) { case 1 -> "Lapis and redstone"; case 2 -> "Emerald"; default -> "Diamond"; };
-        return "Total at this rank: <green>+" + java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100) + "%";
+        if (skill == MinerSkills.JEWELERS_VISION) return switch (rank) {
+            case 1 -> "Lapis and redstone";
+            case 2 -> "Lapis, redstone and emerald";
+            default -> "Lapis, redstone, emerald and diamond";
+        };
+        if (skill == MinerSkills.SOFT_LANDING) return percent + " less fall damage";
+        if (skill == MinerSkills.CAVE_ENDURANCE) return percent + " less food drain from cave movement";
+        if (skill == MinerSkills.SURVIVAL_INSTINCT) return percent + " less damage during Adrenaline";
+        if (skill == MinerSkills.HEAT_RESISTANCE) return percent + " less lava damage";
+        if (skill == MinerSkills.DEEP_BREATH) return "About " + percent + " more underwater breathing time";
+        if (skill == MinerSkills.ADRENALINE) return "+" + percent + " speed during Adrenaline";
+        if (skill == MinerSkills.CAVE_AGILITY) return "+" + percent + " speed underground";
+        if (skill == MinerSkills.DURABILITY || skill == MinerSkills.TOOL_DURABILITY) return percent + " chance to save pickaxe durability";
+        if (skill == MinerSkills.ORE_SPEED) return "+" + percent + " ore mining speed";
+        return "+" + percent + " mining speed";
+    }
+
+    private boolean oreBonus(Skill skill) {
+        return skill == MinerSkills.DOUBLE_ORE || skill == MinerSkills.BETTER_ORE
+                || skill == MinerSkills.TRIPLE_ORE || skill == MinerSkills.QUADRUPLE_ORE;
     }
 
     @EventHandler
@@ -143,6 +180,12 @@ public class MinerSkillTree implements Listener {
             });
             return;
         }
+        if (event.getRawSlot() == RESET_SLOT && plugin != null) {
+            plugin.getServer().getScheduler().runTask(plugin, () -> {
+                if (player.isOnline() && player.getOpenInventory().getTopInventory() == inventory) plugin.openSkillReset(player);
+            });
+            return;
+        }
         Node node = SLOTS.get(event.getRawSlot());
         PlayerProfile profile = profiles.get(player.getUniqueId());
         if (node == null || profile == null || profile.profession != Profession.MINER) return;
@@ -155,18 +198,27 @@ public class MinerSkillTree implements Listener {
             player.sendMessage(mm.deserialize("<red>Cannot unlock this rank!"));
             return;
         }
-        boolean reward = skill == MinerSkills.STARTER;
+        boolean reward = skill == MinerSkills.STARTER && !profile.minerStarterRewardClaimed;
         if (reward && player.getInventory().firstEmpty() == -1) {
             player.sendMessage(mm.deserialize("<red>Free an inventory slot for your starter pickaxe first!"));
             return;
         }
+        int oldRank = profile.getSkillLevel(skill.id);
         if (profile.upgradeSkill(skill)) {
+            if (reward) profile.minerStarterRewardClaimed = true;
+            if (!plugin.writePlayerData()) {
+                if (oldRank == 0) profile.skills.remove(skill.id);
+                else profile.skills.put(skill.id, oldRank);
+                profile.skillToken += skill.cost;
+                if (reward) profile.minerStarterRewardClaimed = false;
+                player.sendMessage(mm.deserialize("<red>Could not save your skill unlock."));
+                return;
+            }
             if (reward) {
                 player.getInventory().addItem(new ItemStack(Material.STONE_PICKAXE));
                 player.saveData();
             }
             statManager.refresh(player);
-            plugin.savePlayerData();
             refreshItems(inventory, profile);
             player.sendMessage(mm.deserialize("<green>Skill unlocked!"));
         }

@@ -14,14 +14,16 @@ import org.bukkit.inventory.meta.ItemMeta;
 import java.util.Map;
 import java.util.LinkedHashMap;
 import java.util.Arrays;
+import java.util.ArrayList;
+import java.util.List;
 
 public final class TraitMenu implements Listener {
     private final EnhancedMinecraft plugin;
     private final MiniMessage mm = MiniMessage.miniMessage();
     private static final Map<Integer, Trait> SLOTS = new LinkedHashMap<>();
     static {
-        int[] positive = {10,12,19,21,28,30,37,39};
-        int[] negative = {14,16,23,25,32,34,41,43};
+        int[] positive = {10,11,12,19,20,21,28,29,30,37,38,39};
+        int[] negative = {14,15,16,23,24,25,32,33,34,41,42,43};
         int p = 0, n = 0;
         for (Trait trait : Traits.ALL) SLOTS.put(trait.cost() > 0 ? positive[p++] : negative[n++], trait);
     }
@@ -54,7 +56,13 @@ public final class TraitMenu implements Listener {
         inv.setItem(22, item(Material.PAPER, "<gold>Trait Points", (balance < 0 ? "<red>" : "<green>") + balance + " points", "<gray>Selected: <white>" + holder.selected.size() + "/" + Traits.MAX_SELECTED, "<gray>Profession: " + holder.profession));
         SLOTS.forEach((slot, trait) -> {
             boolean selected = holder.selected.contains(trait.id());
-            ItemStack icon = item(trait.icon(), (trait.cost() > 0 ? "<green>" : "<red>") + trait.name(), "<gray>" + trait.description(), "<yellow>" + (trait.cost() > 0 ? "Costs " + trait.cost() : "Grants " + -trait.cost()) + " points", selected ? "<green>Selected" : "<gray>Not selected", holder.readOnly ? "<gray>Permanent selection" : selected ? "<yellow>Click to deselect" : "<yellow>Click to select");
+            List<String> lore = new ArrayList<>();
+            for (String line : trait.description().split("\\n")) lore.add("<gray>" + line);
+            int points = Math.abs(trait.cost());
+            lore.add("<yellow>" + (trait.cost() > 0 ? "Costs " : "Grants ") + points + (points == 1 ? " point" : " points"));
+            if (selected) lore.add("<green>Selected");
+            if (!holder.readOnly) lore.add(selected ? "<yellow>Click to deselect" : "<yellow>Click to select");
+            ItemStack icon = item(trait.icon(), (trait.cost() > 0 ? "<green>" : "<red>") + trait.name(), lore.toArray(String[]::new));
             ItemMeta meta = icon.getItemMeta();
             meta.setEnchantmentGlintOverride(selected);
             icon.setItemMeta(meta);

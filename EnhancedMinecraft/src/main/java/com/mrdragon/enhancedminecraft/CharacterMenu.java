@@ -22,6 +22,7 @@ import java.util.concurrent.TimeUnit;
 
 public final class CharacterMenu implements Listener {
     private static final int HEAD = 13, SMITH_HEAD = 12, FORGE = 14, RETIRE = 29, STATS = 31, SKILLS = 33, TRAITS = 40, BACK = 49;
+    private static final int RESET = 42, RESET_CANCEL = 11, RESET_SUMMARY = 13, RESET_CONFIRM = 15;
     private static final long WAIT = TimeUnit.SECONDS.toNanos(5), EXPIRE = TimeUnit.SECONDS.toNanos(20);
     private final EnhancedMinecraft plugin;
     private final StatManager stats;
@@ -57,6 +58,45 @@ public final class CharacterMenu implements Listener {
         meta.lore(java.util.Arrays.stream(lore).map(this::text).toList());
         item.setItemMeta(meta);
         return item;
+    }
+
+    void openSkillReset(Player player) {
+        PlayerProfile profile = plugin.profiles.get(player.getUniqueId());
+        if (profile == null || plugin.isHellraiser(player.getUniqueId())) return;
+        CharacterMenuHolder holder = new CharacterMenuHolder(player.getUniqueId(), profile, false, true);
+        renderSkillReset(holder);
+        player.openInventory(holder.getInventory());
+    }
+
+    private void renderSkillReset(CharacterMenuHolder holder) {
+        PlayerProfile profile = holder.profile;
+        var preview = profile.previewSkillReset();
+        holder.resetPreview = preview;
+        Inventory inventory = holder.getInventory();
+        inventory.setItem(RESET_CANCEL, item(Material.ARROW, "<yellow>Back to Character Overview"));
+        inventory.setItem(RESET_SUMMARY, item(Material.EXPERIENCE_BOTTLE, "<gold>Reset Preview",
+                "<gray>Level <white>" + profile.level + " <gray>→ <green>" + preview.level(),
+                "<gray>Total profession XP <white>" + preview.totalXp() + " <gray>→ <green>" + preview.keptXp(),
+                "<gray>XP toward the next level <white>" + preview.xp(),
+                "<gray>Available skill tokens after reset <white>" + preview.tokens(),
+                "<gray>All purchased ranks will be cleared."));
+        long remaining = profile.skillResetAvailableAt - System.currentTimeMillis();
+        holder.resetCanConfirm = remaining <= 0 && hasResetProgress(profile, preview);
+        if (remaining > 0) {
+            long minutes = (remaining - 1) / 60_000 + 1;
+            inventory.setItem(RESET_CONFIRM, item(Material.CLOCK, "<red>Reset on Cooldown",
+                    "<gray>Try again in " + minutes / 60 + "h " + minutes % 60 + "m."));
+        } else if (!hasResetProgress(profile, preview)) {
+            inventory.setItem(RESET_CONFIRM, item(Material.BARRIER, "<gray>No Skill Progress to Reset"));
+        } else {
+            inventory.setItem(RESET_CONFIRM, item(Material.RED_CONCRETE, "<red>Confirm Skill Reset",
+                    "<gray>Keep 25% of your total profession XP.",
+                    "<gray>Next reset available in 24 hours.", "<yellow>Click to confirm."));
+        }
+    }
+
+    private boolean hasResetProgress(PlayerProfile profile, PlayerProfile.SkillReset preview) {
+        return preview.totalXp() > 0 || profile.skillToken > 0 || !profile.skills.isEmpty();
     }
 
     private String percent(Player player, Stat stat) {
@@ -106,6 +146,8 @@ public final class CharacterMenu implements Listener {
             inv.setItem(STATS, item(Material.BOOK, "<gold>Statistics", "<gray>View your character stats.", "<green>Click to open!"));
             inv.setItem(SKILLS, item(Material.OAK_SAPLING, "<gold>Skill Tree", "<gray>Available tokens: <white>" + holder.profile.skillToken, "<green>Click to open!"));
             inv.setItem(TRAITS, item(Material.NAME_TAG, "<gold>Character Traits", "<gray>" + (holder.profile.traitsConfirmed ? "View permanent traits" : "Choose your permanent traits"), "<green>Click to open!"));
+            inv.setItem(RESET, item(Material.GRINDSTONE, "<gold>Reset Skill Tree",
+                    "<gray>Keep 25% of total profession XP.", "<yellow>Click to preview your new level."));
             updateRetire(holder);
         }
     }
@@ -141,8 +183,29 @@ public final class CharacterMenu implements Listener {
         if (!(event.getView().getTopInventory().getHolder() instanceof CharacterMenuHolder holder)) return;
         event.setCancelled(true);
         if (!(event.getWhoClicked() instanceof Player player) || event.getClick() != ClickType.LEFT
-                || !holder.owner.equals(player.getUniqueId()) || plugin.profiles.get(holder.owner) != holder.profile) return;
+                || !holder.owner.equals(player.getUniqueId()) || plugin.profiles.get(holder.owner) != holder.profile
+                || plugin.isHellraiser(holder.owner)) return;
         int slot = event.getRawSlot();
+        if (holder.skillReset) {
+            if (slot == RESET_CANCEL) navigate(player, holder, () -> open(player));
+            if (slot == RESET_CONFIRM) {
+                var preview = holder.profile.previewSkillReset();
+                if (!preview.equals(holder.resetPreview)) {
+                    renderSkillReset(holder);
+                    player.sendMessage(text("<yellow>Your progress changed. Check the new preview before confirming."));
+                } else if (!holder.resetCanConfirm || System.currentTimeMillis() < holder.profile.skillResetAvailableAt
+                        || !hasResetProgress(holder.profile, preview)) {
+                    renderSkillReset(holder);
+                } else if (plugin.resetSkills(player, holder.profile, preview)) {
+                    player.sendMessage(text("<green>Skill tree reset. You are now level " + preview.level() + "."));
+                    holder.resetCanConfirm = false;
+                    navigate(player, holder, () -> open(player));
+                } else {
+                    player.sendMessage(text("<red>Could not reset your skill tree."));
+                }
+            }
+            return;
+        }
         if (holder.details) {
             if (slot == BACK) navigate(player, holder, () -> open(player));
             return;
@@ -157,6 +220,8 @@ public final class CharacterMenu implements Listener {
             else player.sendMessage(text("<gray>Your skill tree is not implemented yet."));
         } else if (slot == TRAITS) {
             navigate(player, holder, () -> plugin.openTraits(player));
+        } else if (slot == RESET) {
+            navigate(player, holder, () -> openSkillReset(player));
         } else if (slot == RETIRE) {
             if (holder.confirmationStart == -1 || elapsed(holder) >= EXPIRE) {
                 holder.confirmationStart = System.nanoTime();

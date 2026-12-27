@@ -91,12 +91,19 @@ final class KingdomProjects implements Listener {
     void tick(){
         Set<Boat> active=new HashSet<>();
         for(Player p:Bukkit.getOnlinePlayers())if(p.getVehicle() instanceof Boat boat && !boat.getPassengers().isEmpty() && boat.getPassengers().get(0).equals(p)){
-            int r=plugin.kingdomRank(p,KingdomUpgrade.HARBOR,true);if(r==0)continue;
-            double base=originalSpeeds.computeIfAbsent(boat,Boat::getMaxSpeed);boat.setMaxSpeed(base*(1+0.10*r));active.add(boat);
+            int r=plugin.kingdomRank(p,KingdomUpgrade.HARBOR,true);
+            boolean sailor = false;
+            if (boat.getStatus() == Boat.Status.IN_WATER && plugin.hasTrait(p, "sailor")) {
+                Location position = boat.getLocation();
+                sailor = manager.getKingdomAtChunk(boat.getWorld().getName(), position.getBlockX() >> 4, position.getBlockZ() >> 4) == null;
+            }
+            if (r == 0 && !sailor) continue;
+            double speedBonus = sailor ? 0.15 : 0.10 * r;
+            double base=originalSpeeds.computeIfAbsent(boat,Boat::getMaxSpeed);boat.setMaxSpeed(base*(1+speedBonus));active.add(boat);
             if(boat.getStatus()==Boat.Status.IN_WATER){
                 var velocity=boat.getVelocity(); double horizontal=Math.hypot(velocity.getX(),velocity.getZ());
-                double cap=0.40*(1+0.10*r);
-                if(horizontal>0.20 && horizontal<cap){double multiplier=Math.min(cap/horizontal,1+0.025*r);boat.setVelocity(velocity.setX(velocity.getX()*multiplier).setZ(velocity.getZ()*multiplier));}
+                double cap=0.40*(1+speedBonus);
+                if(horizontal>0.20 && horizontal<cap){double multiplier=Math.min(cap/horizontal,1+0.25*speedBonus);boat.setVelocity(velocity.setX(velocity.getX()*multiplier).setZ(velocity.getZ()*multiplier));}
             }
         }
         originalSpeeds.entrySet().removeIf(entry->{if(active.contains(entry.getKey()))return false;if(entry.getKey().isValid())entry.getKey().setMaxSpeed(entry.getValue());return true;});

@@ -20,32 +20,20 @@ import java.util.*;
 import java.util.function.Consumer;
 
 final class BlacksmithForge implements Listener {
-    private static final Skill START = new Skill("smith_starter", "Blacksmith", "Unlock the forge. Craft metal equipment at a crafting table to earn profession XP.", 1, 0, Material.ANVIL);
-    private static final Skill IRON = new Skill("smith_iron_armor", "Iron Armor", "Unlock iron armor crafting and quality forging. Shared skill.", 1, 1, Material.IRON_CHESTPLATE, null, 0, START);
-    private static final Skill IRON_TOOLS = new Skill("smith_iron_tools", "Iron Tools", "Unlock iron axe, shovel and hoe crafting. Shared skill.", 1, 1, Material.IRON_PICKAXE, null, 0, START);
-    private static final Skill IRON_WEAPONS = new Skill("smith_iron_weapons", "Iron Weapons", "Unlock iron sword and spear crafting. Shared skill.", 1, 1, Material.IRON_SWORD, null, 0, START);
-    private static final Skill QUALITY = new Skill("smith_armor_quality", "Armor Quality", "Choose Armorsmith. Up to 5% extra durability per rank.", 3, 1, Material.GOLDEN_CHESTPLATE, null, 0, IRON);
-    private static final Skill PROTECTION = new Skill("smith_protection", "Protection", "Unlock Protection I-III for forging.", 3, 1, Material.SHIELD, null, 0, QUALITY);
-    private static final Skill DIAMOND = new Skill("smith_diamond_armor", "Diamond Armor", "Unlock crafting and quality forging for diamond armor.", 1, 1, Material.DIAMOND_CHESTPLATE, null, 0, PROTECTION);
-    private static final Skill REINFORCEMENT = new Skill("smith_reinforcement", "Reinforcement", "Unlock Unbreaking I-III.", 3, 1, Material.IRON_INGOT, null, 0, DIAMOND);
-    private static final Skill UTILITY = new Skill("smith_armor_utility", "Armor Utility", "Helmet: Respiration; chestplate: Thorns; leggings: Swift Sneak; boots: Feather Falling.", 3, 1, Material.ENCHANTED_BOOK, null, 0, DIAMOND);
+    private static final Skill START = new Skill("smith_starter", "Blacksmith Foundation", "Open the forge and unlock the iron crafting skills.", 1, 0, Material.ANVIL);
+    private static final Skill IRON = new Skill("smith_iron_armor", "Iron Armor", "Craft iron armor at a crafting table.", 1, 1, Material.IRON_CHESTPLATE, null, 0, START);
+    private static final Skill IRON_TOOLS = new Skill("smith_iron_tools", "Iron Tools", "Craft iron axes, shovels and hoes.", 1, 1, Material.IRON_AXE, null, 0, START);
+    private static final Skill IRON_WEAPONS = new Skill("smith_iron_weapons", "Iron Weapons", "Craft iron swords and spears.", 1, 1, Material.IRON_SWORD, null, 0, START);
+    private static final Skill QUALITY = new Skill("smith_armor_quality", "Armor Quality", "Forge iron armor with higher potential durability.", 3, 1, Material.GOLDEN_CHESTPLATE, null, 0, IRON);
+    private static final Skill PROTECTION = new Skill("smith_protection", "Protection", "Add Protection when forging armor.", 3, 1, Material.SHIELD, null, 0, QUALITY);
+    private static final Skill DIAMOND = new Skill("smith_diamond_armor", "Diamond Armor", "Craft and quality-forge diamond armor.", 1, 1, Material.DIAMOND_CHESTPLATE, null, 0, PROTECTION);
+    private static final Skill REINFORCEMENT = new Skill("smith_reinforcement", "Reinforcement", "Add Unbreaking when forging armor.", 3, 1, Material.IRON_INGOT, null, 0, DIAMOND);
+    private static final Skill UTILITY = new Skill("smith_armor_utility", "Armor Utility", "Unlock a forge enchantment for each armor piece.", 3, 1, Material.ENCHANTED_BOOK, null, 0, DIAMOND);
     private static final Skill DIAMOND_TOOLS = new Skill("smith_diamond_tools", "Diamond Tools", "Future Toolsmith skill.", 1, 1, Material.DIAMOND_PICKAXE, null, 0, IRON_TOOLS);
     private static final Skill DIAMOND_WEAPONS = new Skill("smith_diamond_weapons", "Diamond Weapons", "Future Weaponsmith skill.", 1, 1, Material.DIAMOND_SWORD, null, 0, IRON_WEAPONS);
-    private static final Map<Integer, Skill> TREE = Map.of(49, START, 48, IRON_TOOLS, 40, IRON, 50, IRON_WEAPONS, 31, QUALITY, 22, PROTECTION, 13, DIAMOND, 4, REINFORCEMENT, 5, UTILITY);
-    private record PlannedNode(Material icon, String name, int ranks, String description) {}
-    private static final Map<Integer, PlannedNode> PLANNED_TREE = Map.ofEntries(
-        Map.entry(47, new PlannedNode(Material.GOLDEN_PICKAXE, "Tool Quality", 3, "Toolsmith specialization; improved tool craftsmanship.")),
-        Map.entry(46, new PlannedNode(Material.BOOK, "Efficiency", 4, "Efficiency enchantments for forged tools.")),
-        Map.entry(37, new PlannedNode(Material.DIAMOND_PICKAXE, "Diamond Tools", 1, "Diamond tool crafting and forging.")),
-        Map.entry(28, new PlannedNode(Material.SADDLE, "Tool Utility", 5, "Saddles and other utility recipes; unfinished design.")),
-        Map.entry(51, new PlannedNode(Material.GOLDEN_SWORD, "Weapon Quality", 3, "Weaponsmith specialization; improved weapon craftsmanship.")),
-        Map.entry(52, new PlannedNode(Material.FLINT, "Sharpness", 3, "Sharpness enchantments for forged weapons.")),
-        Map.entry(43, new PlannedNode(Material.BOW, "Bow Mastery", 4, "Bows, Power and Punch.")),
-        Map.entry(44, new PlannedNode(Material.CROSSBOW, "Crossbow Mastery", 4, "Crossbows, Quick Charge, Piercing and Multishot.")),
-        Map.entry(34, new PlannedNode(Material.SHIELD, "Shields", 1, "Shield crafting.")),
-        Map.entry(25, new PlannedNode(Material.DIAMOND_SWORD, "Diamond Weapons", 1, "Diamond weapon crafting and forging.")),
-        Map.entry(16, new PlannedNode(Material.ENCHANTED_BOOK, "Additional Enchantments", 4, "Fire Aspect, Flame, Looting and Infinity.")),
-        Map.entry(7, new PlannedNode(Material.MACE, "Mace Crafting", 1, "Mace crafting."))
+    private static final Map<Integer, Skill> TREE = Map.of(
+            49, START, 37, IRON_TOOLS, 40, IRON, 43, IRON_WEAPONS,
+            31, QUALITY, 22, PROTECTION, 13, DIAMOND, 3, REINFORCEMENT, 5, UTILITY
     );
     private static final Material[] ARMOR = {Material.IRON_HELMET, Material.IRON_CHESTPLATE, Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS};
     private static final int[] COST = {5, 8, 7, 4};
@@ -234,15 +222,66 @@ final class BlacksmithForge implements Listener {
         Menu m = new Menu(p,a,Screen.TREE,"Blacksmith Skill Tree"); renderTree(m); p.openInventory(m.inventory);
     }
     private void renderTree(Menu m) {
-        m.inventory.clear();
-        TREE.forEach((slot,s) -> {
-            int r = rank(m.profile,s);
-            String state = r == s.maxLevel ? "<green>Max rank" : !s.meetsPrerequisite(m.profile) ? "<red>Requires " + s.prerequisite.name : m.profile.skillToken < s.cost ? "<red>Not enough tokens" : "<green>Click to unlock";
-            m.inventory.setItem(slot,icon(s.icon,"<gold>"+s.name,"<gray>"+s.description,"<gray>Rank: "+r+"/"+s.maxLevel,"<yellow>Cost: "+s.cost+" token(s)",state));
-        });
-        PLANNED_TREE.forEach((slot,node) -> m.inventory.setItem(slot,icon(node.icon(),"<gray>"+node.name(),"<gray>"+node.description(),"<gray>Planned ranks: "+node.ranks(),"<red>In development - cannot unlock yet")));
-        m.inventory.setItem(45,icon(Material.ARROW,"<yellow>Back"));
-        m.inventory.setItem(53,icon(Material.SMITHING_TABLE,"<gold>Open Forge","<gray>Tokens: "+m.profile.skillToken));
+        Inventory inventory = m.inventory;
+        inventory.clear();
+        ItemStack shared = icon(Material.LIGHT_GRAY_STAINED_GLASS_PANE, "<gray>Shared iron recipes");
+        for (int slot : new int[]{46, 47, 48, 50, 51, 52}) inventory.setItem(slot, shared);
+        inventory.setItem(4, icon(Material.ORANGE_STAINED_GLASS_PANE, "<gold>Armorsmith",
+                "<gray>Diamond Armor opens both upgrades."));
+        ItemStack planned = icon(Material.GRAY_STAINED_GLASS_PANE, "<dark_gray>Planned specialization");
+        inventory.setItem(28, planned);
+        inventory.setItem(34, planned);
+        inventory.setItem(19, icon(Material.DIAMOND_PICKAXE, "<gray>Toolsmith", "<yellow>In development",
+                "<gray>Tool quality, Efficiency, diamond tools", "<gray>and utility recipes."));
+        inventory.setItem(25, icon(Material.DIAMOND_SWORD, "<gray>Weaponsmith", "<yellow>In development",
+                "<gray>Weapon quality, diamond weapons, bows,", "<gray>crossbows, shields and maces."));
+        inventory.setItem(0, icon(Material.BOOK, "<gold>Blacksmith Progress",
+                "<gray>Level <white>" + m.profile.level + " / " + m.profile.maxLevel(),
+                "<gray>Skill tokens <yellow>" + m.profile.skillToken,
+                "<gray>Earn XP by crafting metal gear", "<gray>or forging armor."));
+        TREE.forEach((slot, skill) -> inventory.setItem(slot, treeIcon(m.profile, skill)));
+        inventory.setItem(45, icon(Material.ARROW, "<yellow>Character Overview"));
+        inventory.setItem(8, icon(Material.GRINDSTONE, "<gold>Reset Skill Tree",
+                "<yellow>Click to preview your new level."));
+        boolean forgeUnlocked = rank(m.profile, START) > 0;
+        inventory.setItem(53, icon(Material.SMITHING_TABLE, forgeUnlocked ? "<gold>Open Forge" : "<gray>Forge Locked",
+                forgeUnlocked ? "<yellow>Click to open in Survival" : "<red>Requires Blacksmith Foundation"));
+    }
+
+    private ItemStack treeIcon(PlayerProfile profile, Skill skill) {
+        int current = rank(profile, skill);
+        boolean maxed = current >= skill.maxLevel;
+        boolean canUnlock = skill.meetsPrerequisite(profile) && profile.skillToken >= skill.cost;
+        List<String> lore = new ArrayList<>();
+        lore.add("<gray>" + skill.description);
+        lore.add("<gray>Rank <white>" + current + " / " + skill.maxLevel);
+        if (current > 0) addForgeRank(lore, skill, current, "<green>Unlocked");
+        if (!maxed) {
+            addForgeRank(lore, skill, current + 1, "<yellow>Next rank");
+            lore.add(skill.cost == 0 ? "<yellow>Free unlock" : "<yellow>Cost: " + skill.cost + " skill token");
+            if (!skill.meetsPrerequisite(profile)) lore.add("<red>Requires " + skill.prerequisite.name + " rank 1");
+            else if (!canUnlock) lore.add("<red>Need " + (skill.cost - profile.skillToken) + " more skill token");
+            else lore.add(current == 0 ? "<green>Click to unlock" : "<green>Click to upgrade");
+        } else {
+            lore.add("<green>" + (skill.maxLevel == 1 ? "Unlocked" : "Max rank"));
+        }
+        String color = maxed ? "<green>" : canUnlock ? "<gold>" : "<gray>";
+        ItemStack item = icon(skill.icon, color + skill.name, lore.toArray(String[]::new));
+        ItemMeta meta = item.getItemMeta();
+        meta.setEnchantmentGlintOverride(maxed);
+        item.setItemMeta(meta);
+        return item;
+    }
+
+    private void addForgeRank(List<String> lore, Skill skill, int rank, String heading) {
+        if (skill == QUALITY) lore.add(heading + "<gray>: up to +" + rank * 5 + "% durability");
+        if (skill == PROTECTION) lore.add(heading + "<gray>: Protection " + rank);
+        if (skill == REINFORCEMENT) lore.add(heading + "<gray>: Unbreaking " + rank);
+        if (skill == UTILITY) {
+            lore.add(heading);
+            lore.add("<gray>Helmet: Respiration " + rank + " | Chestplate: Thorns " + rank);
+            lore.add("<gray>Leggings: Swift Sneak " + rank + " | Boots: Feather Falling " + (rank == 3 ? 4 : rank));
+        }
     }
     void open(Player p) {
         PlayerProfile a = profile(p);
@@ -388,6 +427,7 @@ final class BlacksmithForge implements Listener {
         int slot=e.getRawSlot();
         if(m.screen==Screen.TREE) {
             if(slot==45) navigate(p,m,()->back.accept(p)); else if(slot==53) navigate(p,m,()->open(p));
+            else if(slot==8) navigate(p,m,()->plugin.openSkillReset(p));
             else { Skill s=TREE.get(slot); if(s!=null && m.profile.upgradeSkill(s)) { plugin.savePlayerData(); renderTree(m); } }
         } else if(m.screen==Screen.SELECT) {
             int piece=-1, enchant=-1;

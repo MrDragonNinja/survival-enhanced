@@ -17,8 +17,10 @@ import org.bukkit.inventory.meta.Damageable;
 
 final class SurvivalRules implements Listener {
     private final EnhancedMinecraft plugin;
-    SurvivalRules(EnhancedMinecraft plugin){
+    private final TraitEffects traitEffects;
+    SurvivalRules(EnhancedMinecraft plugin, TraitEffects traitEffects){
         this.plugin=plugin;
+        this.traitEffects=traitEffects;
         var config=plugin.getConfig();
         if(!config.getBoolean("survival.food.half-food-migrated",false)){
             for(String key: java.util.List.of("survival.food.hunger-multiplier","survival.food.saturation-multiplier"))
@@ -52,10 +54,15 @@ final class SurvivalRules implements Listener {
     private double factor(String path,double fallback){double n=plugin.getConfig().getDouble(path,fallback);return Double.isFinite(n)?Math.max(0,Math.min(1,n)):fallback;}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void food(FoodLevelChangeEvent e){
         if(!(e.getEntity() instanceof Player p)||e.getItem()==null)return;
-        var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null||food.nutrition()<=plugin.getConfig().getInt("survival.food.exempt-at-or-below",2))return;
+        var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null)return;
         int before=p.getFoodLevel(); float saturation=p.getSaturation();
-        int restored=Math.max(1,(int)Math.round(food.nutrition()*factor("survival.food.hunger-multiplier",0.5)));
+        boolean exempt = food.nutrition() <= plugin.getConfig().getInt("survival.food.exempt-at-or-below",2);
+        int normalRestoration = exempt ? food.nutrition()
+                : Math.max(1, (int) Math.round(food.nutrition() * factor("survival.food.hunger-multiplier", 0.5)));
+        int restored = traitEffects.foodRestored(p, e.getItem(), normalRestoration);
+        if (exempt && restored == normalRestoration) return;
         e.setFoodLevel(Math.min(e.getFoodLevel(),before+restored));
+        if (exempt) return;
         float vanillaSaturation=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation());
         float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.5));
         float difference=Math.max(0,vanillaSaturation-adjusted);

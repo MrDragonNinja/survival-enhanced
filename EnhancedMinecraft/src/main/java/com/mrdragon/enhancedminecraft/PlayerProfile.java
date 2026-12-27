@@ -4,13 +4,15 @@ package com.mrdragon.enhancedminecraft;
 import java.util.HashMap;
 
 public class PlayerProfile {
-    public static final int MAX_LEVEL = 20;
-    public static int maxLevel(Profession profession) { return profession == Profession.MINER ? 26 : MAX_LEVEL; }
+    public static final int MAX_LEVEL = 25;
+    public static int maxLevel(Profession profession) { return MAX_LEVEL; }
     public int maxLevel() { return maxLevel(profession); }
     Profession profession;
     int level;
     int xp;
     int skillToken;
+    long skillResetAvailableAt;
+    boolean minerStarterRewardClaimed;
     boolean traitsConfirmed;
     final java.util.Set<String> traits = new java.util.LinkedHashSet<>();
     HashMap<String, Integer> skills = new HashMap<>();
@@ -18,7 +20,7 @@ public class PlayerProfile {
 
     public PlayerProfile(Profession selectedProfile, int startingLevel) {
         profession = selectedProfile;
-        level = Math.max(1, Math.min(maxLevel(), startingLevel));
+        level = Math.max(0, Math.min(maxLevel(), startingLevel));
         xp = 0;
         skillToken = 0;
     }
@@ -65,7 +67,22 @@ public class PlayerProfile {
     }
 
     public int calculateRequiredXP() {
-        return level >= maxLevel() ? 0 : 100 + (level - 1) * 50;
+        return level >= maxLevel() ? 0 : xpToNextLevel(level);
+    }
+
+    private static int xpToNextLevel(int level) {
+        return 100 + level * 50;
+    }
+
+    record SkillReset(int totalXp, int keptXp, int level, int xp, int tokens) {}
+
+    SkillReset previewSkillReset() {
+        int totalXp = xp;
+        for (int reached = 0; reached < level; reached++) totalXp += xpToNextLevel(reached);
+        int keptXp = totalXp / 4;
+        PlayerProfile rebuilt = new PlayerProfile(profession, 0);
+        rebuilt.addXP(keptXp);
+        return new SkillReset(totalXp, keptXp, rebuilt.level, rebuilt.xp, rebuilt.skillToken);
     }
 }
 

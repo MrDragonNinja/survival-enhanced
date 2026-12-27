@@ -49,11 +49,24 @@ public final class StatManager {
             }
         }
         if (stat == Stat.XP_GAIN && profile != null) total += 0.03 * plugin.kingdomRank(player, KingdomUpgrade.ACADEMY, false);
+        if (stat == Stat.MOVEMENT_SPEED && plugin.hasTrait(player, "heavy_armor_aversion") && wearsHeavyArmor(player)) {
+            total = (1 + total) * 0.90 - 1;
+        }
         return switch (stat) {
             case MINING_SPEED, ORE_MINING_SPEED, MOVEMENT_SPEED, ATTACK_DAMAGE, XP_GAIN -> Math.max(-0.95, total);
             case MINING_FORTUNE, TRIPLE_ORE_CHANCE, QUADRUPLE_ORE_CHANCE, LAVA_RESISTANCE, PICKAXE_DURABILITY -> Math.max(0.0, Math.min(1.0, total));
             case MAX_HEALTH -> Math.max(-18, total);
         };
+    }
+
+    private boolean wearsHeavyArmor(Player player) {
+        int pieces = 0;
+        for (var armor : player.getInventory().getArmorContents()) {
+            if (armor == null) continue;
+            String material = armor.getType().name();
+            if (material.startsWith("IRON_") || material.startsWith("DIAMOND_") || material.startsWith("NETHERITE_")) pieces++;
+        }
+        return pieces >= 3;
     }
 
     public String displayBonus(Player player, Stat stat) {
