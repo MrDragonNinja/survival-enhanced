@@ -23,7 +23,7 @@ final class ProfessionSelection implements Listener {
         public Inventory getInventory(){return inventory;}
     }
     ProfessionSelection(EnhancedMinecraft plugin){this.plugin=plugin;}
-    static boolean available(Profession p){return p==Profession.MINER || p==Profession.BLACKSMITH;}
+    static boolean available(Profession p){return p==Profession.MINER || p==Profession.BLACKSMITH || p==Profession.FARMER;}
     private boolean eligible(Player p){return !plugin.isHellraiser(p.getUniqueId()) && plugin.profiles.get(p.getUniqueId())==null;}
     private ItemStack item(Material material,String name,String... lore){
         ItemStack item=new ItemStack(material); var meta=item.getItemMeta();
@@ -34,7 +34,7 @@ final class ProfessionSelection implements Listener {
     private ItemStack icon(Profession p){return switch(p){
         case MINER -> item(Material.DIAMOND_PICKAXE,"<aqua>Miner","<gray>Resource extraction specialist","<green>Faster mining and extra ore drops","<green>Advanced mining abilities","<gray>25 obtainable skill tokens","<yellow>Click to select");
         case BLACKSMITH -> item(Material.ANVIL,"<gold>Blacksmith","<gray>Equipment manufacturing specialist","<green>Exclusive equipment recipes","<green>Quality forging and enchantments","<gray>25 obtainable skill tokens","<yellow>Click to select");
-        case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<red>In development");
+        case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<gray>25 obtainable skill tokens","<yellow>Click to select");
         case WARRIOR -> item(Material.IRON_SWORD,"<red>Warrior","<gray>Combat and defense specialist","<gray>Weapon specialization and combat abilities","<red>In development");
     };}
     void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); p.openInventory(m.inventory);}

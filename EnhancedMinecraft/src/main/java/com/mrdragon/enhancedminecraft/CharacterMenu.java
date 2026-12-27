@@ -217,6 +217,7 @@ public final class CharacterMenu implements Listener {
         } else if (slot == SKILLS) {
             if (holder.profile.profession == Profession.MINER) navigate(player, holder, () -> miner.open(player, holder.profile));
             else if (holder.profile.profession == Profession.BLACKSMITH) navigate(player, holder, () -> plugin.blacksmith.openTree(player));
+            else if (holder.profile.profession == Profession.FARMER) navigate(player, holder, () -> plugin.farmerCooking.openTree(player));
             else player.sendMessage(text("<gray>Your skill tree is not implemented yet."));
         } else if (slot == TRAITS) {
             navigate(player, holder, () -> plugin.openTraits(player));

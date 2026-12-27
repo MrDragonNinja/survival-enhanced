@@ -47,6 +47,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
     KingdomUpkeep kingdomUpkeep;
     private KingdomStorage kingdomStorage;
     private boolean kingdomsLoaded;
+    private CookingTests cookingTests;
+    FarmerCooking farmerCooking;
 
     @Override
     public void onEnable() {
@@ -118,6 +120,15 @@ public final class EnhancedMinecraft extends JavaPlugin {
         serverStatistics=new ServerStatistics(this,kingdomManager);
         getServer().getPluginManager().registerEvents(serverStatistics,this);
         HelpCommand help = new HelpCommand();
+        cookingTests = new CookingTests();
+        getServer().getPluginManager().registerEvents(cookingTests, this);
+        getServer().getScheduler().runTaskTimer(this, cookingTests::tick, 1L, 1L);
+        farmerCooking = new FarmerCooking(this, characterMenu::open);
+        getServer().getPluginManager().registerEvents(farmerCooking, this);
+        getServer().getScheduler().runTaskTimer(this, farmerCooking::tick, 1L, 1L);
+        getCommand("recipes").setExecutor(farmerCooking);
+        getCommand("cooktest").setExecutor(cookingTests);
+        getCommand("cooktest").setTabCompleter(cookingTests);
         getCommand("help").setExecutor(help);
         getCommand("help").setTabCompleter(help);
         getCommand("serverstats").setExecutor(serverStatistics);
@@ -557,6 +568,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 minerSkillTree.open(player, profile);
             } else if (profile.profession == Profession.BLACKSMITH) {
                 blacksmith.openTree(player);
+            } else if (profile.profession == Profession.FARMER) {
+                farmerCooking.openTree(player);
             } else {
                 player.sendMessage(mm.deserialize("<gray>Your skill tree is not implemented yet."));
             }
@@ -659,6 +672,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (farmerCooking != null) farmerCooking.shutdown();
+        if (cookingTests != null) cookingTests.shutdown();
         if (blacksmith != null) blacksmith.shutdown();
         if (minerAbilities != null) minerAbilities.shutdown();
         if (caveExplorer != null) caveExplorer.shutdown();

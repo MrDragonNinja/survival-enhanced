@@ -25,7 +25,17 @@ commands:
     description: View and export server statistics
     usage: /serverstats [export]
     permission: enhancedminecraft.serverstats
+  recipes:
+    description: View specialty food and workstation recipes
+    usage: /recipes
+  cooktest:
+    description: Test cooking minigames
+    usage: /cooktest <1|2|3> [player]
+    permission: enhancedminecraft.cooktest
 permissions:
   enhancedminecraft.serverstats:
     description: Access server statistics
+    default: op
+  enhancedminecraft.cooktest:
+    description: Open cooking minigame tests
     default: op
