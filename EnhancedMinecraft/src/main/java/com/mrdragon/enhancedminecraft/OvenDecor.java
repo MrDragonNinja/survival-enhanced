@@ -40,7 +40,7 @@ final class OvenDecor implements Listener {
         for(Location l:List.copyOf(models.keySet())){
             if(!l.getWorld().isChunkLoaded(l.getBlockX()>>4,l.getBlockZ()>>4))continue;
             Block b=l.getBlock();
-            if(!oven.test(b)||!b.getRelative(BlockFace.UP).getType().isAir())continue;
+            if(!oven.test(b)||b.getType()==Material.BARREL||!b.getRelative(BlockFace.UP).getType().isAir())continue;
             boolean hot=baking.test(b);
             if(!hot&&java.util.concurrent.ThreadLocalRandom.current().nextInt(4)!=0)continue;
             Vector3f c=chimney(b);
@@ -55,9 +55,14 @@ final class OvenDecor implements Listener {
                 parts.add(b.getWorld().spawn(b.getLocation().add(.5,1.045,.5),ItemDisplay.class,d->{tag(d,b);d.setItemStack(new ItemStack(Material.WRITABLE_BOOK));d.setTransformation(new Transformation(new Vector3f(),new Quaternionf().rotateY((float)Math.atan2(-face.getModX(),-face.getModZ())).rotateX((float)Math.PI/2),new Vector3f(.65f,.65f,.65f),new Quaternionf()));}));
                 return;
             }
+            if(b.getType()==Material.BARREL){
+                parts.add(b.getWorld().spawn(b.getLocation().add(.36,1.045,.5),ItemDisplay.class,d->{tag(d,b);d.setItemStack(new ItemStack(Material.SALMON));d.setTransformation(new Transformation(new Vector3f(),new Quaternionf().rotateX((float)Math.PI/2),new Vector3f(.55f,.55f,.55f),new Quaternionf()));}));
+                parts.add(b.getWorld().spawn(b.getLocation().add(.72,1.045,.5),ItemDisplay.class,d->{tag(d,b);d.setItemStack(new ItemStack(Material.KELP));d.setTransformation(new Transformation(new Vector3f(),new Quaternionf().rotateX((float)Math.PI/2),new Vector3f(.40f,.40f,.40f),new Quaternionf()));}));
+                return;
+            }
             Vector3f c=chimney(b);
             parts.add(b.getWorld().spawn(b.getLocation().add(c.x-.105f,1.015,c.z-.105f),BlockDisplay.class,d->{tag(d,b);d.setBlock(Material.STONE_BRICKS.createBlockData());d.setTransformation(new Transformation(new Vector3f(),new Quaternionf(),new Vector3f(.21f,.43f,.21f),new Quaternionf()));}));
-            parts.add(b.getWorld().spawn(b.getLocation().add(.5+face.getModX()*.15,1.045,.5+face.getModZ()*.15),ItemDisplay.class,d->{tag(d,b);d.setItemStack(new ItemStack(Material.PUMPKIN_PIE));d.setTransformation(new Transformation(new Vector3f(),new Quaternionf().rotateY((float)Math.PI).rotateX((float)Math.PI/2),new Vector3f(.60f,.60f,.60f),new Quaternionf()));}));
+            parts.add(b.getWorld().spawn(b.getLocation().add(.5+face.getModX()*.15,1.045,.5+face.getModZ()*.15),ItemDisplay.class,d->{tag(d,b);d.setItemStack(new ItemStack(b.getType()==Material.SMOKER?Material.COOKED_BEEF:Material.PUMPKIN_PIE));d.setTransformation(new Transformation(new Vector3f(),new Quaternionf().rotateY((float)Math.PI).rotateX((float)Math.PI/2),new Vector3f(.60f,.60f,.60f),new Quaternionf()));}));
         }
     }
     private void removeAt(Location l){List<Entity> parts=models.remove(l);if(parts!=null)for(Entity e:parts)e.remove();}

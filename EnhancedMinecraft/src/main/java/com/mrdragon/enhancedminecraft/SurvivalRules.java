@@ -56,7 +56,8 @@ final class SurvivalRules implements Listener {
         if(!(e.getEntity() instanceof Player p)||e.getItem()==null)return;
         var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null)return;
         int before=p.getFoodLevel(); float saturation=p.getSaturation();
-        boolean exempt = food.nutrition() <= plugin.getConfig().getInt("survival.food.exempt-at-or-below",2);
+        boolean specialty = e.getItem().hasItemMeta() && e.getItem().getItemMeta().getPersistentDataContainer().has(new NamespacedKey(plugin,"specialty_food"),org.bukkit.persistence.PersistentDataType.BYTE);
+        boolean exempt = specialty || food.nutrition() <= plugin.getConfig().getInt("survival.food.exempt-at-or-below",2);
         int normalRestoration = exempt ? food.nutrition()
                 : Math.max(1, (int) Math.round(food.nutrition() * factor("survival.food.hunger-multiplier", 0.5)));
         int restored = traitEffects.foodRestored(p, e.getItem(), normalRestoration);

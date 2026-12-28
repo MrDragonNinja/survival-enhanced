@@ -34,7 +34,7 @@ public class PlayerProfile {
             level ++;
             skillToken = (int)Math.min(Integer.MAX_VALUE, (long)skillToken + tokensAtLevel(profession, level));
             if (profession == Profession.BLACKSMITH) skillToken = Math.min(skillToken, Math.max(0, 15 - BlacksmithForge.spentPoints(this)));
-            if (profession == Profession.FARMER) skillToken = Math.min(skillToken, Math.max(0, 20 - FarmerCooking.spentPoints(this)));
+            if (profession == Profession.FARMER) skillToken = Math.min(skillToken, Math.max(0, level - FarmerCooking.spentPoints(this)));
         }
         if (level >= maxLevel()) xp = 0;
     }
@@ -59,12 +59,13 @@ public class PlayerProfile {
     public boolean upgradeSkill(Skill skill) {
         int currentLevel = getSkillLevel(skill.id);
 
-        if (skill.cost > skillToken || currentLevel >= skill.maxLevel
+        int price = skill.costForRank(currentLevel + 1);
+        if (price > skillToken || currentLevel >= skill.maxLevel
                 || !skill.meetsPrerequisite(this)
                 || (profession == Profession.MINER && !MinerSkills.specializationAllowed(this, skill))) {
             return false;
         }
-        skillToken -= skill.cost;
+        skillToken -= price;
         increaseSkillLevel(skill.id);
         return true;
     }

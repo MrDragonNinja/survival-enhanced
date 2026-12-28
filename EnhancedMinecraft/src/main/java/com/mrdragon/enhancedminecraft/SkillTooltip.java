@@ -10,7 +10,8 @@ final class SkillTooltip {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     static ItemStack create(Skill skill, int rank, PlayerProfile profile, String description, IntFunction<String> value, String restriction, boolean blocked) {
         boolean maxed = rank >= skill.maxLevel;
-        boolean ready = !blocked && skill.meetsPrerequisite(profile) && profile.skillToken >= skill.cost;
+        int price = skill.costForRank(rank + 1);
+        boolean ready = !blocked && skill.meetsPrerequisite(profile) && profile.skillToken >= price;
         List<String> lines = new ArrayList<>();
         lines.add("<gray>Rank <white>" + rank + "/" + skill.maxLevel);
         lines.add("");
@@ -22,7 +23,7 @@ final class SkillTooltip {
             addWrapped(lines,"Next: ","<green>",value.apply(rank+1));
             if(skill.maxLevel>1 && rank+1<skill.maxLevel) addWrapped(lines,"Max: ","<white>",value.apply(skill.maxLevel));
             lines.add("");
-            lines.add("<yellow>Cost: " + (skill.cost==0?"Free":skill.cost+" skill point"+(skill.cost==1?"":"s")));
+            lines.add("<yellow>Cost: " + (price==0?"Free":price+" skill point"+(price==1?"":"s")));
             lines.add("<gray>Available: <white>"+profile.skillToken);
         }
         if(restriction!=null) { lines.add(""); lines.add("<gray>"+restriction); }

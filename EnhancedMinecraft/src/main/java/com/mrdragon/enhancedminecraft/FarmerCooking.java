@@ -9,6 +9,8 @@ import org.bukkit.block.*;
 import org.bukkit.block.data.Ageable;
 import org.bukkit.command.*;
 import org.bukkit.entity.*;
+import org.bukkit.enchantments.Enchantment;
+import org.bukkit.inventory.meta.EnchantmentStorageMeta;
 import org.bukkit.event.*;
 import org.bukkit.event.block.*;
 import org.bukkit.event.entity.*;
@@ -23,29 +25,79 @@ import io.papermc.paper.datacomponent.item.FoodProperties;
 
 final class FarmerCooking implements Listener, CommandExecutor {
     private final EnhancedMinecraft plugin;
-    private final NamespacedKey ovenKey, pieKey, recipeKey, stationKey, stationRecipeKey;
+    private final NamespacedKey ovenKey, pieKey, recipeKey, stationKey, stationRecipeKey, grillRecipeKey, sushiRecipeKey, specialtyKey;
+    private final Set<UUID> feeding = new HashSet<>();
     private final OvenDecor decor;
     private final Map<UUID, Menu> active = new HashMap<>();
     private final Set<UUID> harvesting = new HashSet<>();
     private final Map<Location, SmokeInput> smokeInputs = new HashMap<>();
     private final Map<Location, Object> pendingSmokeInputs = new HashMap<>();
     private record SmokeInput(UUID owner, Material material, int count) {}
-    static int spentPoints(PlayerProfile p){return TREE.values().stream().mapToInt(s->s.cost*Math.min(s.maxLevel,p.getSkillLevel(s.id))).sum();}
+    static int spentPoints(PlayerProfile p){return TREE.values().stream().mapToInt(s->s.spentAtRank(p.getSkillLevel(s.id))).sum();}
+    static void migrateSkills(PlayerProfile p){
+        if(spentPoints(p)<=p.maxLevel())return;
+        for(Skill s:TREE.values())p.skills.remove(s.id);
+        p.skillToken=p.level;
+    }
     private final java.util.function.Consumer<Player> back;
     private static final long SLOT_NS = 500_000_000L;
     private static final Skill SMOKER = new Skill("farmer_smoker", "Smoker XP", "+10% Farmer XP from smoker cooking", 1, 2, Material.SMOKER);
     private static final Skill ADJ = new Skill("farmer_adjacent", "Adjacent Harvest", "Harvest mature crops within 1 / 2 / 3 blocks", 3, 1, Material.IRON_HOE, null, 0, SMOKER);
     private static final Skill YIELD = new Skill("farmer_yield", "More Yield", "10% / 20% / 30% chance of double crop drops", 3, 1, Material.WHEAT, null, 0, ADJ);
-    private static final Skill PIE = new Skill("farmer_pie", "Pie Making", "Unlock Pie Oven and specialty pies", 1, 1, Material.PUMPKIN_PIE, null, 0, YIELD);
+    private static final Skill PIE = new Skill("farmer_pie", "Pie Making", "Unlock Pie Oven and specialty pies", 1, 2, Material.PUMPKIN_PIE, null, 0, YIELD);
     private static final Skill INVIS = new Skill("farmer_invisibility", "Invisibility Pie", "Invisibility I: 20 / 40 / 60 seconds", 3, 1, Material.POTION, null, 0, PIE);
     private static final Skill HASTE = new Skill("farmer_haste", "Haste Pie", "Haste I: 30 / 60 / 90 seconds", 3, 1, Material.GOLDEN_PICKAXE, null, 0, PIE);
     private static final Skill REGEN = new Skill("farmer_regeneration", "Regeneration Pie", "Regeneration I: 5 / 10 / 15 seconds", 3, 1, Material.GHAST_TEAR, null, 0, PIE);
-    private static final Skill RANCH = new Skill("farmer_ranch_xp", "Rancher XP", "+10% Farmer XP from killing animals", 1, 1, Material.COOKED_BEEF);
-    private static final Skill FISH = new Skill("farmer_fish_xp", "Fisher XP", "+10% Farmer XP from fishing", 1, 1, Material.FISHING_ROD);
-    private static final Map<Integer,Skill> TREE = Map.of(37,SMOKER,28,ADJ,19,YIELD,10,PIE,0,INVIS,1,HASTE,2,REGEN,40,RANCH,43,FISH);
-    private static final Skill[] EFFECTS = {null, INVIS, HASTE, REGEN};
-    private static final String[] EFFECT_NAMES = {"None", "Invisibility", "Haste", "Regeneration"};
-    private static final Map<Material,Integer> INGREDIENTS = Map.of(Material.WHEAT,18,Material.SWEET_BERRIES,6,Material.SUGAR,6,Material.MILK_BUCKET,1);
+    private static final Skill RANCH = new Skill("farmer_ranch_xp", "Rancher XP", "+10% Farmer XP from killing animals", 1, 2, Material.COOKED_BEEF);
+    private static final Skill LOOTING = new Skill("farmer_looting", "Looting", "Craft Looting I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, RANCH);
+    private static final Skill GROWTH = new Skill("farmer_animal_growth", "Animal Growth", "Reduce remaining growth time when feeding young animals", 3, 1, Material.WHEAT, null, 0, LOOTING);
+    private static final Skill WAGYU = new Skill("farmer_wagyu", "Wagyu Making", "Unlock Wagyu Grill and wagyu", 1, 2, Material.COOKED_BEEF, null, 0, GROWTH);
+    private static final Skill FIRE = new Skill("farmer_fire_resistance", "Fire Resistance Wagyu", "Fire Resistance I: 30 / 60 / 90 seconds", 3, 1, Material.MAGMA_CREAM, null, 0, WAGYU);
+    private static final Skill SPEED = new Skill("farmer_swiftness", "Swiftness Wagyu", "Swiftness I: 20 / 40 / 60 seconds", 3, 1, Material.SUGAR, null, 0, WAGYU);
+    private static final Skill STRENGTH = new Skill("farmer_strength", "Strength Wagyu", "Strength I: 10 / 20 / 30 seconds", 3, 1, Material.BLAZE_POWDER, null, 0, WAGYU);
+    private static final Skill FISH = new Skill("farmer_fish_xp", "Fisher XP", "+10% Farmer XP from fishing", 1, 2, Material.FISHING_ROD);
+    private static final Skill LURE = new Skill("farmer_lure", "Lure", "Craft Lure I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, FISH);
+    private static final Skill SEA = new Skill("farmer_luck_of_the_sea", "Luck of the Sea", "Craft Luck of the Sea I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, LURE);
+    private static final Skill SUSHI = new Skill("farmer_sushi", "Sushi Making", "Unlock Sushi Preparation Station and sushi", 1, 2, Material.COOKED_COD, null, 0, SEA);
+    private static final Skill WATER = new Skill("farmer_water_breathing", "Water Breathing Sushi", "Water Breathing I: 60 / 120 / 180 seconds", 3, 1, Material.PUFFERFISH, null, 0, SUSHI);
+    private static final Skill LUCK = new Skill("farmer_luck", "Luck Sushi", "Luck I: 60 / 120 / 180 seconds", 3, 1, Material.RABBIT_FOOT, null, 0, SUSHI);
+    private static final Skill ABSORB = new Skill("farmer_absorption", "Absorption Sushi", "2 / 4 / 6 extra hearts for 120 seconds", 3, 1, Material.GOLDEN_APPLE, null, 0, SUSHI);
+    private static final Map<Integer,Skill> TREE = Map.ofEntries(
+        Map.entry(37,SMOKER),Map.entry(28,ADJ),Map.entry(19,YIELD),Map.entry(10,PIE),Map.entry(0,INVIS),Map.entry(1,HASTE),Map.entry(2,REGEN),
+        Map.entry(40,RANCH),Map.entry(31,LOOTING),Map.entry(22,GROWTH),Map.entry(13,WAGYU),Map.entry(3,FIRE),Map.entry(4,SPEED),Map.entry(5,STRENGTH),
+        Map.entry(43,FISH),Map.entry(34,LURE),Map.entry(25,SEA),Map.entry(16,SUSHI),Map.entry(6,WATER),Map.entry(7,LUCK),Map.entry(8,ABSORB));
+    private enum Dish {
+        PIE("Specialty Pie", "Pie Oven", Material.FURNACE, Material.PUMPKIN_PIE, Material.BRICKS, FarmerCooking.PIE, new Skill[]{INVIS,HASTE,REGEN}, new String[]{"Invisibility","Haste","Regeneration"}, new int[]{20,30,5}, 12,4,
+            Map.of(Material.WHEAT,18,Material.SWEET_BERRIES,6,Material.SUGAR,6,Material.MILK_BUCKET,1)),
+        WAGYU("Wagyu", "Wagyu Grill", Material.SMOKER, Material.COOKED_BEEF, Material.BRICKS, FarmerCooking.WAGYU, new Skill[]{FIRE,SPEED,STRENGTH}, new String[]{"Fire Resistance","Swiftness","Strength"}, new int[]{30,20,10},6,16,
+            Map.of(Material.CARROT,6,Material.POTATO,6,Material.COOKED_BEEF,6,Material.DRIED_KELP,6)),
+        SUSHI("Sushi", "Sushi Preparation Station", Material.BARREL, Material.COOKED_COD, Material.OAK_PLANKS, FarmerCooking.SUSHI, new Skill[]{WATER,LUCK,ABSORB}, new String[]{"Water Breathing","Luck","Absorption"}, new int[]{60,60,120},8,10,
+            Map.of(Material.KELP,18,Material.SALMON,9));
+        final String food, station;
+        final Material block, icon, casing;
+        final Skill unlock;
+        final Skill[] effects;
+        final String[] names;
+        final int[] seconds;
+        final int hunger, saturation;
+        final Map<Material,Integer> ingredients;
+        Dish(String food,String station,Material block,Material icon,Material casing,Skill unlock,Skill[] effects,String[] names,int[] seconds,int hunger,int saturation,Map<Material,Integer> ingredients){
+            this.food=food;this.station=station;this.block=block;this.icon=icon;this.casing=casing;this.unlock=unlock;this.effects=effects;this.names=names;this.seconds=seconds;this.hunger=hunger;this.saturation=saturation;this.ingredients=ingredients;
+        }
+        int duration(int effect,int rank){return effect==0?0:this==SUSHI&&effect==3?120:seconds[effect-1]*rank;}
+        int amplifier(int effect,int rank){return this==SUSHI&&effect==3?Math.max(0,rank-1):0;}
+        String effectName(int effect){return effect==0?"None":names[effect-1];}
+        String foodRecipe(){return name().toLowerCase(Locale.ROOT)+"FoodRecipe";}
+        String blockRecipe(){return name().toLowerCase(Locale.ROOT)+"BlockRecipe";}
+        static Dish of(Material mat){for(Dish d:values())if(d.block==mat)return d;return null;}
+    }
+    private enum BookType {
+        LOOT("Looting", LOOTING, Enchantment.LOOTING), FISH_LURE("Lure", LURE, Enchantment.LURE), SEA_LUCK("Luck of the Sea", SEA, Enchantment.LUCK_OF_THE_SEA);
+        final String label;final Skill skill;final Enchantment enchantment;
+        BookType(String label,Skill skill,Enchantment enchantment){this.label=label;this.skill=skill;this.enchantment=enchantment;}
+        String recipe(){return name().toLowerCase(Locale.ROOT)+"BookRecipe";}
+        Map<Material,Integer> ingredients(int rank){return Map.of(Material.BOOK,1,Material.LAPIS_LAZULI,4*rank,Material.EMERALD,rank);}
+    }
     private static final Set<Material> CROPS = Set.of(Material.WHEAT,Material.CARROTS,Material.POTATOES,Material.BEETROOTS,Material.NETHER_WART);
 
     private static final class Menu implements InventoryHolder {
@@ -53,12 +105,17 @@ final class FarmerCooking implements Listener, CommandExecutor {
         final String type;
         final Inventory inv;
         final Block oven;
-        int effect, seconds, target, marker = -1;
+        final Dish dish;
+        int effect, seconds, amplifier, target, marker = -1;
         boolean running, finished;
         long start;
         Menu(Player player,String type,Block oven) {
             this.player=player; this.type=type; this.oven=oven;
-            inv=Bukkit.createInventory(this,type.equals("tree")?54:36,Component.text(switch(type){case "tree" -> "Farmer Skill Tree"; case "recipes" -> "Custom Recipes"; case "ovenRecipe" -> "Pie Oven Recipe"; case "pieRecipe" -> "Specialty Pie Recipe"; case "stationRecipe" -> "Character Station Recipe"; default -> "Pie Oven";}));
+            dish=oven==null?null:Dish.of(oven.getType());
+            String title=switch(type){case "tree" -> "Farmer Skill Tree";case "recipes" -> "Custom Recipes";case "stationRecipe" -> "Character Station Recipe";case "oven" -> dish.station;default -> "Recipe";};
+            for(Dish d:Dish.values())if(type.equals(d.foodRecipe()))title=d.food+" Recipe";else if(type.equals(d.blockRecipe()))title=d.station+" Recipe";
+            for(BookType book:BookType.values())if(type.equals(book.recipe()))title=book.label+" Books";
+            inv=Bukkit.createInventory(this,type.equals("tree")?54:36,Component.text(title));
         }
         @Override public Inventory getInventory(){return inv;}
     }
@@ -67,29 +124,31 @@ final class FarmerCooking implements Listener, CommandExecutor {
         this.plugin=plugin; this.back=back;
         ovenKey=new NamespacedKey(plugin,"pie_oven"); pieKey=new NamespacedKey(plugin,"specialty_pie"); recipeKey=new NamespacedKey(plugin,"pie_oven_recipe");
         stationKey=new NamespacedKey(plugin,"character_station"); stationRecipeKey=new NamespacedKey(plugin,"character_station_recipe");
+        grillRecipeKey=new NamespacedKey(plugin,"wagyu_grill_recipe");sushiRecipeKey=new NamespacedKey(plugin,"sushi_station_recipe");specialtyKey=new NamespacedKey(plugin,"specialty_food");
         decor=new OvenDecor(plugin,this::oven,this::station,b->active.values().stream().anyMatch(m->b.equals(m.oven)));
         Bukkit.getPluginManager().registerEvents(decor,plugin);
         ShapedRecipe station=new ShapedRecipe(stationRecipeKey,stationItem());
         station.shape("PPP","PBP","PPP"); station.setIngredient('P',Material.OAK_PLANKS); station.setIngredient('B',Material.BOOK);
         Bukkit.removeRecipe(stationRecipeKey); Bukkit.addRecipe(station);
-        ShapedRecipe recipe=new ShapedRecipe(recipeKey,ovenItem());
-        recipe.shape("BBB","BFB","BIB"); recipe.setIngredient('B',Material.BRICKS); recipe.setIngredient('F',Material.FURNACE); recipe.setIngredient('I',Material.IRON_INGOT);
-        Bukkit.removeRecipe(recipeKey); Bukkit.addRecipe(recipe);
+        for(Dish d:Dish.values()){
+            NamespacedKey key=recipeKey(d);ShapedRecipe recipe=new ShapedRecipe(key,ovenItem(d));
+            recipe.shape("BBB","BFB","BIB");recipe.setIngredient('B',d.casing);recipe.setIngredient('F',d.block);recipe.setIngredient('I',Material.IRON_INGOT);
+            Bukkit.removeRecipe(key);Bukkit.addRecipe(recipe);
+        }
     }
+    private NamespacedKey recipeKey(Dish d){return switch(d){case PIE->recipeKey;case WAGYU->grillRecipeKey;case SUSHI->sushiRecipeKey;};}
+    private Dish recipeDish(Recipe r){if(r instanceof Keyed k)for(Dish d:Dish.values())if(recipeKey(d).equals(k.getKey()))return d;return null;}
     private PlayerProfile profile(Player p){PlayerProfile f=plugin.profiles.get(p.getUniqueId());return f!=null&&f.profession==Profession.FARMER&&!plugin.isHellraiser(p.getUniqueId())?f:null;}
     private int rank(Player p,Skill skill){PlayerProfile f=profile(p);return f==null?0:Math.max(0,Math.min(skill.maxLevel,f.getSkillLevel(skill.id)));}
     private ItemStack item(Material m,String name,String... lore){ItemStack i=new ItemStack(m);ItemMeta meta=i.getItemMeta();meta.displayName(Component.text(name,NamedTextColor.GOLD).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false));meta.lore(Arrays.stream(lore).map(s->Component.text(s,NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false)).toList());i.setItemMeta(meta);return i;}
-    private ItemStack ovenItem(){ItemStack i=item(Material.FURNACE,"Pie Oven","Specialty pie workstation");var meta=i.getItemMeta();meta.getPersistentDataContainer().set(ovenKey,PersistentDataType.BYTE,(byte)1);i.setItemMeta(meta);return i;}
+    private ItemStack ovenItem(Dish dish){ItemStack i=item(dish.block,dish.station,"Prepare "+dish.food);var meta=i.getItemMeta();meta.getPersistentDataContainer().set(ovenKey,PersistentDataType.BYTE,(byte)1);i.setItemMeta(meta);return i;}
     private boolean ovenItem(ItemStack i){return i!=null&&i.hasItemMeta()&&i.getItemMeta().getPersistentDataContainer().has(ovenKey,PersistentDataType.BYTE);}
-    private boolean oven(Block b){return b!=null&&b.getType()==Material.FURNACE&&b.getState() instanceof TileState t&&t.getPersistentDataContainer().has(ovenKey,PersistentDataType.BYTE);}
-    private boolean available(Menu m){return m.player.isOnline()&&!m.player.isDead()&&rank(m.player,PIE)>0&&oven(m.oven)&&m.player.getWorld().equals(m.oven.getWorld())&&m.player.getLocation().distanceSquared(m.oven.getLocation().add(.5,.5,.5))<=64;}
+    private boolean oven(Block b){return b!=null&&Dish.of(b.getType())!=null&&b.getState() instanceof TileState t&&t.getPersistentDataContainer().has(ovenKey,PersistentDataType.BYTE);}
+    private boolean available(Menu m){return m.player.isOnline()&&!m.player.isDead()&&m.dish!=null&&rank(m.player,m.dish.unlock)>0&&oven(m.oven)&&Dish.of(m.oven.getType())==m.dish&&m.player.getWorld().equals(m.oven.getWorld())&&m.player.getLocation().distanceSquared(m.oven.getLocation().add(.5,.5,.5))<=64;}
     private void give(Player p,ItemStack i){for(ItemStack left:p.getInventory().addItem(i).values())p.getWorld().dropItemNaturally(p.getLocation(),left);}
     private void open(Menu m){m.player.openInventory(m.inv);}
     void openTree(Player p){if(profile(p)==null)return;Menu m=new Menu(p,"tree",null);drawTree(m);open(m);}
     private void frame(Menu m){m.inv.clear();for(int i=0;i<m.inv.getSize();i++)if(i%9==0||i%9==8||i/9==0||i/9==m.inv.getSize()/9-1)m.inv.setItem(i,item(Material.GRAY_STAINED_GLASS_PANE," "));}
-    private void preview(Menu m,int slot,Material icon,String name,String detail,int ranks){
-        m.inv.setItem(slot,SkillTooltip.preview(icon,name,detail,ranks));
-    }
     private void drawTree(Menu m){
         PlayerProfile f=profile(m.player);if(f==null)return;m.inv.clear();
         for(int i:new int[]{9,11,12,14,15,17,18,20,21,23,24,26,27,29,30,32,33,35,36,38,39,41,42,44})m.inv.setItem(i,item(i%9<3?Material.GREEN_STAINED_GLASS_PANE:i%9<6?Material.ORANGE_STAINED_GLASS_PANE:Material.LIGHT_BLUE_STAINED_GLASS_PANE," "));
@@ -100,74 +159,127 @@ final class FarmerCooking implements Listener, CommandExecutor {
             Skill skill=e.getValue();int r=rank(m.player,skill);
             m.inv.setItem(e.getKey(),SkillTooltip.create(skill,r,f,farmerDescription(skill),v->farmerRank(skill,v),null,false));
         }
-        preview(m,31,Material.ENCHANTED_BOOK,"Looting","Craft Looting I / II / III",3);
-        preview(m,22,Material.WHEAT,"Animal Growth","10% / 20% / 30% faster growth with food",3);
-        preview(m,13,Material.COOKED_BEEF,"Wagyu Making","Low hunger, high saturation",1);
-        preview(m,3,Material.MAGMA_CREAM,"Fire Resistance Wagyu","Fire resistance",3);
-        preview(m,4,Material.SUGAR,"Swiftness Wagyu","Swiftness",3);
-        preview(m,5,Material.BLAZE_POWDER,"Strength Wagyu","Strength",3);
-        preview(m,34,Material.ENCHANTED_BOOK,"Lure","Craft Lure I / II / III",3);
-        preview(m,25,Material.ENCHANTED_BOOK,"Luck of the Sea","Craft Luck of the Sea I / II / III",3);
-        preview(m,16,Material.COOKED_COD,"Sushi Making","Medium hunger and saturation",1);
-        preview(m,6,Material.PUFFERFISH,"Water Breathing Sushi","Water breathing",3);
-        preview(m,7,Material.RABBIT_FOOT,"Luck Sushi","Luck",3);
-        preview(m,8,Material.GOLDEN_APPLE,"Absorption Sushi","Absorption",3);
     }
     private String farmerDescription(Skill s){
         if(s==ADJ)return "Harvest nearby mature crops at once.";
         if(s==YIELD)return "Chance to double mature crop drops.";
-        if(s==PIE)return "Craft a Pie Oven and bake specialty pies.";
-        if(s==INVIS||s==HASTE||s==REGEN)return "Select this effect when baking a pie.";
         if(s==SMOKER)return "Earn more XP from manually smoked food.";
         if(s==RANCH)return "Earn more XP from adult farm animals.";
-        return "Earn more XP from fishing.";
+        if(s==FISH)return "Earn more XP from fishing.";
+        if(s==GROWTH)return "Feeding a young animal reduces its remaining growth time further.";
+        for(BookType b:BookType.values())if(s==b.skill)return "Craft enchanted books in /recipes. Apply them with an anvil.";
+        for(Dish d:Dish.values()){
+            if(s==d.unlock)return "Craft a "+d.station+" and prepare "+d.food+".";
+            for(Skill effect:d.effects)if(s==effect)return "Select this effect when preparing "+d.food+".";
+        }
+        return s.description;
     }
     private String farmerRank(Skill s,int r){
         if(s==ADJ)return r+" block radius";
         if(s==YIELD)return (r*10)+"% double yield chance";
-        if(s==PIE)return "Pie Oven and pies unlocked";
-        if(s==INVIS)return "Invisibility I / "+r*20+"s";
-        if(s==HASTE)return "Haste I / "+r*30+"s";
-        if(s==REGEN)return "Regeneration I / "+r*5+"s";
+        if(s==GROWTH)return (r*20)+"% less remaining growth time after feeding";
+        for(BookType b:BookType.values())if(s==b.skill)return b.label+" "+roman(r)+" books";
+        for(Dish d:Dish.values()){
+            if(s==d.unlock)return d.station+" and "+d.food+" unlocked";
+            for(int i=0;i<3;i++)if(s==d.effects[i])return effectDetail(d,i+1,r);
+        }
         return "+10% XP";
     }
+    private static String roman(int r){return switch(r){case 1->"I";case 2->"II";case 3->"III";default->Integer.toString(r);};}
+    private static String effectDetail(Dish dish,int effect,int rank){return dish==Dish.SUSHI&&effect==3?(2*rank)+" extra hearts / 120s":dish.effectName(effect)+" I / "+dish.duration(effect,rank)+"s";}
     private ItemStack stationItem(){ItemStack i=item(Material.BEEHIVE,"Character Station","Right-click to open your character menu");var meta=i.getItemMeta();meta.getPersistentDataContainer().set(stationKey,PersistentDataType.BYTE,(byte)1);i.setItemMeta(meta);i.setData(DataComponentTypes.TOOLTIP_DISPLAY,io.papermc.paper.datacomponent.item.TooltipDisplay.tooltipDisplay().addHiddenComponents(Registry.DATA_COMPONENT_TYPE.getOrThrow(NamespacedKey.minecraft("bees")),DataComponentTypes.BLOCK_DATA).build());return i;}
     private boolean stationItem(ItemStack i){return i!=null&&i.hasItemMeta()&&i.getItemMeta().getPersistentDataContainer().has(stationKey,PersistentDataType.BYTE);}
     private boolean station(Block b){return b!=null&&b.getType()==Material.BEEHIVE&&b.getState() instanceof TileState t&&t.getPersistentDataContainer().has(stationKey,PersistentDataType.BYTE);}
-    void recipes(Player p){Menu m=new Menu(p,"recipes",null);frame(m);m.inv.setItem(11,ovenItem());m.inv.setItem(13,item(Material.PUMPKIN_PIE,"Specialty Pie","Click to view ingredients"));m.inv.setItem(15,stationItem());m.inv.setItem(31,item(Material.ARROW,"Back"));open(m);}
+    void recipes(Player p){Menu m=new Menu(p,"recipes",null);frame(m);
+        int[] blocks={10,13,16};int[] foods={19,22,25};int i=0;
+        for(Dish d:Dish.values()){m.inv.setItem(blocks[i],ovenItem(d));m.inv.setItem(foods[i],item(d.icon,d.food,"Click to view ingredients"));i++;}
+        m.inv.setItem(4,stationItem());
+        m.inv.setItem(11,item(Material.ENCHANTED_BOOK,"Looting Books","Click to view recipes"));
+        m.inv.setItem(14,item(Material.ENCHANTED_BOOK,"Lure Books","Click to view recipes"));
+        m.inv.setItem(15,item(Material.ENCHANTED_BOOK,"Luck of the Sea Books","Click to view recipes"));
+        m.inv.setItem(31,item(Material.ARROW,"Back"));open(m);
+    }
+    private String materialName(Material m){String name=m.name().toLowerCase(Locale.ROOT).replace('_',' ');return Character.toUpperCase(name.charAt(0))+name.substring(1);}
+    private ItemStack ingredient(Material m,int amount){ItemStack stack=item(m,amount+" x "+materialName(m));stack.setAmount(Math.min(amount,stack.getMaxStackSize()));return stack;}
+    private List<Map.Entry<Material,Integer>> ingredients(Map<Material,Integer> map){return map.entrySet().stream().sorted(Comparator.comparing(e->e.getKey().name())).toList();}
+    private void showIngredients(Menu m,Map<Material,Integer> map,int[] slots){int i=0;for(var e:ingredients(map))m.inv.setItem(slots[i++],ingredient(e.getKey(),e.getValue()));}
+    private String ingredientText(Map<Material,Integer> map){return ingredients(map).stream().map(e->e.getValue()+" "+materialName(e.getKey())).reduce((a,b)->a+", "+b).orElse("");}
+    private ItemStack bookItem(BookType type,int rank){ItemStack stack=new ItemStack(Material.ENCHANTED_BOOK);EnchantmentStorageMeta meta=(EnchantmentStorageMeta)stack.getItemMeta();meta.addStoredEnchant(type.enchantment,rank,false);stack.setItemMeta(meta);return stack;}
     private void recipe(Player p,String type){Menu m=new Menu(p,type,null);frame(m);m.inv.setItem(31,item(Material.ARROW,"Back to recipes"));
-        if(type.equals("pieRecipe")){m.inv.setItem(10,item(Material.WHEAT,"18 Wheat"));m.inv.setItem(11,item(Material.SWEET_BERRIES,"6 Sweet Berries"));m.inv.setItem(19,item(Material.SUGAR,"6 Sugar"));m.inv.setItem(20,item(Material.MILK_BUCKET,"1 Milk Bucket","Empty bucket returned"));m.inv.setItem(13,item(Material.ARROW,"Bake in Pie Oven"));m.inv.setItem(15,item(Material.PUMPKIN_PIE,"Specialty Pie","Choose one unlocked effect","Failure: 6 bone meal"));}
-        else{boolean st=type.equals("stationRecipe");int[] grid={1,2,3,10,11,12,19,20,21};for(int i=0;i<9;i++){Material mat=st?(i==4?Material.BOOK:Material.OAK_PLANKS):(i==4?Material.FURNACE:i==7?Material.IRON_INGOT:Material.BRICKS);m.inv.setItem(grid[i],new ItemStack(mat));}m.inv.setItem(13,item(Material.ARROW,"Crafting result"));m.inv.setItem(15,st?stationItem():ovenItem());}open(m);
+        for(BookType b:BookType.values())if(type.equals(b.recipe())){
+            for(int r=1;r<=3;r++){int slot=10+(r-1)*3;boolean unlocked=rank(p,b.skill)>=r;ItemStack book=bookItem(b,r);var meta=book.getItemMeta();meta.displayName(Component.text(b.label+" "+roman(r),NamedTextColor.GOLD).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false));meta.lore(List.of(Component.text(ingredientText(b.ingredients(r)),NamedTextColor.GRAY),Component.text(unlocked?"Click to craft":"Requires "+b.label+" "+roman(r),unlocked?NamedTextColor.GREEN:NamedTextColor.RED)));book.setItemMeta(meta);m.inv.setItem(slot,book);}
+            open(m);return;
+        }
+        for(Dish d:Dish.values())if(type.equals(d.foodRecipe())){showIngredients(m,d.ingredients,new int[]{10,11,19,20});m.inv.setItem(13,item(Material.ARROW,"Prepare at "+d.station));m.inv.setItem(15,item(d.icon,d.food,"Choose one unlocked effect","Failure: 6 bone meal","Hunger: "+d.hunger+" / Saturation: "+d.saturation));open(m);return;}
+        Dish dish=null;for(Dish d:Dish.values())if(type.equals(d.blockRecipe()))dish=d;
+        boolean st=type.equals("stationRecipe");if(!st&&dish==null)return;
+        int[] grid={1,2,3,10,11,12,19,20,21};for(int i=0;i<9;i++){Material mat=st?(i==4?Material.BOOK:Material.OAK_PLANKS):(i==4?dish.block:i==7?Material.IRON_INGOT:dish.casing);m.inv.setItem(grid[i],new ItemStack(mat));}
+        m.inv.setItem(13,item(Material.ARROW,"Crafting result"));m.inv.setItem(15,st?stationItem():ovenItem(dish));open(m);
     }
     @Override public boolean onCommand(CommandSender s,Command c,String label,String[] args){if(s instanceof Player p)recipes(p);else s.sendMessage("Use /recipes in game.");return true;}
     private static final int[] EFFECT_SLOTS={10,12,14,16};
-    private void ready(Menu m){frame(m);m.running=false;m.finished=false;
-        m.inv.setItem(4,item(Material.PUMPKIN_PIE,"Specialty Pie","Choose one effect below"));
-        for(int i=0;i<4;i++){int r=i==0?1:rank(m.player,EFFECTS[i]);m.inv.setItem(EFFECT_SLOTS[i],item(r==0?Material.BARRIER:m.effect==i?Material.LIME_DYE:i==0?Material.PAPER:Material.POTION,EFFECT_NAMES[i]+(m.effect==i?" (selected)":""),r==0?"Locked":i==0?"No potion effect":"Duration: "+duration(i,r)+" seconds"));}
-        m.inv.setItem(19,item(Material.WHEAT,"18 Wheat"));m.inv.setItem(21,item(Material.SWEET_BERRIES,"6 Sweet Berries"));m.inv.setItem(23,item(Material.SUGAR,"6 Sugar"));m.inv.setItem(25,item(Material.MILK_BUCKET,"1 Milk Bucket"));
-        m.inv.setItem(31,item(Material.LIME_WOOL,"Start Baking","Consumes ingredients when clicked"));m.inv.setItem(35,item(Material.BOOK,"View recipe"));
+    private void ready(Menu m){frame(m);m.running=false;m.finished=false;Dish d=m.dish;
+        m.inv.setItem(4,item(d.icon,d.food,"Choose one effect below","Hunger: "+d.hunger+" / Saturation: "+d.saturation));
+        for(int i=0;i<4;i++){int r=i==0?1:rank(m.player,d.effects[i-1]);m.inv.setItem(EFFECT_SLOTS[i],item(r==0?Material.BARRIER:m.effect==i?Material.LIME_DYE:i==0?Material.PAPER:Material.POTION,d.effectName(i)+(m.effect==i?" (selected)":""),r==0?"Locked":i==0?"No potion effect":effectDetail(d,i,r)));}
+        showIngredients(m,d.ingredients,new int[]{19,21,23,25});
+        m.inv.setItem(31,item(Material.LIME_WOOL,"Start Cooking","Consumes ingredients when clicked"));m.inv.setItem(35,item(Material.BOOK,"View recipe"));
     }
-    private static int duration(int effect,int r){return switch(effect){case 1 -> 20*r;case 2 -> 30*r;case 3 -> 5*r;default -> 0;};}
-    private ItemStack pie(int effect,int seconds){ItemStack i=item(Material.PUMPKIN_PIE,effect==0?"Specialty Pie":EFFECT_NAMES[effect]+" Pie","Restores high hunger with low saturation",effect==0?"No potion effect":EFFECT_NAMES[effect]+" I: "+seconds+" seconds");var meta=i.getItemMeta();meta.getPersistentDataContainer().set(pieKey,PersistentDataType.STRING,effect+":"+seconds);i.setItemMeta(meta);i.setData(DataComponentTypes.FOOD,FoodProperties.food().nutrition(14).saturation(2.0f).build());return i;}
-    private void start(Menu m){if(!available(m))return;if(m.effect>0&&rank(m.player,EFFECTS[m.effect])==0){ready(m);return;}for(var e:INGREDIENTS.entrySet())if(!m.player.getInventory().containsAtLeast(new ItemStack(e.getKey()),e.getValue())){m.player.sendMessage("Missing ingredients: 18 wheat, 6 sweet berries, 6 sugar, 1 milk bucket.");return;}if(active.containsKey(m.player.getUniqueId()))return;for(var e:INGREDIENTS.entrySet())m.player.getInventory().removeItem(new ItemStack(e.getKey(),e.getValue()));give(m.player,new ItemStack(Material.BUCKET));m.seconds=m.effect==0?0:duration(m.effect,rank(m.player,EFFECTS[m.effect]));m.target=ThreadLocalRandom.current().nextInt(13,17);m.running=true;m.start=System.nanoTime();m.inv.clear();for(int i=0;i<9;i++)m.inv.setItem(i,item(Material.BLACK_STAINED_GLASS_PANE," "));m.inv.setItem(4,item(Material.PUMPKIN_PIE,"Baking Pie","Stop when the marker reaches green"));m.inv.setItem(31,item(Material.LIME_WOOL,"Take Pie Out"));active.put(m.player.getUniqueId(),m);drawTrack(m,0);}
+    private ItemStack cooked(Dish d,int effect,int seconds,int amplifier){
+        ItemStack i=item(d.icon,effect==0?d.food:d.effectName(effect)+" "+d.food,"Hunger: "+d.hunger+" / Saturation: "+d.saturation,effect==0?"No potion effect":d.effectName(effect)+" "+roman(amplifier+1)+": "+seconds+" seconds");
+        var meta=i.getItemMeta();meta.getPersistentDataContainer().set(pieKey,PersistentDataType.STRING,(effect==0?0:d.ordinal()*3+effect)+":"+seconds+":"+amplifier);meta.getPersistentDataContainer().set(specialtyKey,PersistentDataType.BYTE,(byte)1);i.setItemMeta(meta);
+        i.setData(DataComponentTypes.FOOD,FoodProperties.food().nutrition(d.hunger).saturation(d.saturation).build());return i;
+    }
+    private boolean pay(Player p,Map<Material,Integer> ingredients){ItemStack[] stacks=p.getInventory().getStorageContents();
+        for(var e:ingredients.entrySet()){int total=0;ItemStack plain=new ItemStack(e.getKey());for(ItemStack stack:stacks)if(stack!=null&&stack.isSimilar(plain))total+=stack.getAmount();if(total<e.getValue()){p.sendMessage("Missing ingredients: "+ingredientText(ingredients));return false;}}
+        for(var e:ingredients.entrySet()){int left=e.getValue();ItemStack plain=new ItemStack(e.getKey());for(int i=0;i<stacks.length&&left>0;i++){ItemStack stack=stacks[i];if(stack==null||!stack.isSimilar(plain))continue;int take=Math.min(left,stack.getAmount());left-=take;if(take==stack.getAmount())stacks[i]=null;else stack.setAmount(stack.getAmount()-take);}}
+        p.getInventory().setStorageContents(stacks);return true;
+    }
+    private void craftBook(Player p,BookType b,int r){if(rank(p,b.skill)<r){p.sendMessage("Unlock "+b.label+" "+roman(r)+" first.");return;}if(pay(p,b.ingredients(r)))give(p,bookItem(b,r));}
+    private void start(Menu m){if(!available(m)||active.containsKey(m.player.getUniqueId()))return;Dish d=m.dish;int r=m.effect==0?0:rank(m.player,d.effects[m.effect-1]);if(m.effect>0&&r==0){ready(m);return;}if(!pay(m.player,d.ingredients))return;if(d==Dish.PIE)give(m.player,new ItemStack(Material.BUCKET));m.seconds=d.duration(m.effect,r);m.amplifier=d.amplifier(m.effect,r);m.target=ThreadLocalRandom.current().nextInt(13,17);m.running=true;m.start=System.nanoTime();m.inv.clear();for(int i=0;i<9;i++)m.inv.setItem(i,item(Material.BLACK_STAINED_GLASS_PANE," "));m.inv.setItem(4,item(d.icon,"Preparing "+d.food,"Stop when the marker reaches green"));m.inv.setItem(31,item(Material.LIME_WOOL,"Finish Cooking"));active.put(m.player.getUniqueId(),m);drawTrack(m,0);}
     private void drawTrack(Menu m,int marker){m.marker=marker;for(int i=0;i<18;i++)m.inv.setItem(i+9, item(i==marker?(i==m.target?Material.LIME_WOOL:Material.WHITE_WOOL):i==m.target?Material.LIME_STAINED_GLASS_PANE:i<marker?Material.ORANGE_STAINED_GLASS_PANE:Material.GRAY_STAINED_GLASS_PANE,i==marker?"Current position":i==m.target?"Perfect timing":" "));}
-    private void finish(Menu m,boolean success,String detail){if(!active.remove(m.player.getUniqueId(),m))return;m.running=false;m.finished=true;give(m.player,success?pie(m.effect,m.seconds):new ItemStack(Material.BONE_MEAL,6));if(success){PlayerProfile f=profile(m.player);if(f!=null)plugin.awardProfessionXP(m.player,f,50);}m.player.sendMessage(detail+(success?" - pie received.":" - received 6 bone meal."));m.inv.clear();m.inv.setItem(13,item(success?Material.LIME_WOOL:Material.RED_WOOL,detail));m.inv.setItem(31,item(Material.ARROW,"Bake another pie"));}
-    void tick(){long now=System.nanoTime();for(Menu m:List.copyOf(active.values())){if(!available(m)){finish(m,false,"Baking interrupted");continue;}int marker=(int)((now-m.start)/SLOT_NS);if(marker>=18)finish(m,false,"Burnt pie");else if(marker!=m.marker)drawTrack(m,marker);}}
-    void shutdown(){for(Menu m:List.copyOf(active.values()))finish(m,false,"Baking interrupted");Bukkit.removeRecipe(recipeKey);Bukkit.removeRecipe(stationRecipeKey);decor.shutdown();}
-    @EventHandler public void click(InventoryClickEvent e){if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;e.setCancelled(true);if(!e.getWhoClicked().equals(m.player)||e.getRawSlot()<0||e.getRawSlot()>=m.inv.getSize()||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;int slot=e.getRawSlot();if(m.type.equals("tree")){PlayerProfile f=profile(m.player);if(f==null)return;if(slot==45){later(m,()->back.accept(m.player));return;}if(slot==53){later(m,()->recipes(m.player));return;}Skill s=TREE.get(slot);if(s!=null){if(f.upgradeSkill(s)){if(s==PIE)m.player.discoverRecipe(recipeKey);plugin.savePlayerData();drawTree(m);}else m.player.sendMessage("Skill locked, maxed, or not enough skill points.");}return;}if(m.type.equals("recipes")){String type=switch(slot){case 11->"ovenRecipe";case 13->"pieRecipe";case 15->"stationRecipe";default->null;};if(type!=null)later(m,()->recipe(m.player,type));else if(slot==31)later(m,()->plugin.openCharacterMenu(m.player));return;}if(m.type.endsWith("Recipe")){if(slot==31)later(m,()->recipes(m.player));return;}if(m.running){if(slot==31){int marker=(int)((System.nanoTime()-m.start)/SLOT_NS);boolean pass=available(m)&&marker==m.target;finish(m,pass,pass?"Perfect pie":marker<m.target?"Undercooked pie":"Burnt pie");}return;}if(m.finished){if(slot==31&&available(m))ready(m);return;}if(!available(m))return;for(int effect=0;effect<4;effect++)if(slot==EFFECT_SLOTS[effect]){if(effect==0||rank(m.player,EFFECTS[effect])>0){m.effect=effect;ready(m);}return;}if(slot==31)start(m);else if(slot==35)later(m,()->recipe(m.player,"pieRecipe"));}
+    private void finish(Menu m,boolean success,String detail){if(!active.remove(m.player.getUniqueId(),m))return;m.running=false;m.finished=true;give(m.player,success?cooked(m.dish,m.effect,m.seconds,m.amplifier):new ItemStack(Material.BONE_MEAL,6));if(success)xp(m.player,50,null);m.player.sendMessage(detail+(success?" - "+m.dish.food+" received.":" - received 6 bone meal."));m.inv.clear();m.inv.setItem(13,item(success?Material.LIME_WOOL:Material.RED_WOOL,detail));m.inv.setItem(31,item(Material.ARROW,"Cook another portion"));}
+    void tick(){long now=System.nanoTime();for(Menu m:List.copyOf(active.values())){if(!available(m)){finish(m,false,"Cooking interrupted");continue;}int marker=(int)((now-m.start)/SLOT_NS);if(marker>=18)finish(m,false,"Overcooked");else if(marker!=m.marker)drawTrack(m,marker);}}
+    void shutdown(){for(Menu m:List.copyOf(active.values()))finish(m,false,"Cooking interrupted");for(Dish d:Dish.values())Bukkit.removeRecipe(recipeKey(d));Bukkit.removeRecipe(stationRecipeKey);decor.shutdown();}
+    @EventHandler public void click(InventoryClickEvent e){
+        if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;e.setCancelled(true);
+        if(!e.getWhoClicked().equals(m.player)||e.getRawSlot()<0||e.getRawSlot()>=m.inv.getSize()||(e.getClick()!=ClickType.LEFT&&e.getClick()!=ClickType.RIGHT))return;
+        int slot=e.getRawSlot();
+        if(m.type.equals("tree")){PlayerProfile f=profile(m.player);if(f==null)return;if(slot==45){later(m,()->back.accept(m.player));return;}if(slot==53){later(m,()->recipes(m.player));return;}
+            Skill s=TREE.get(slot);if(s!=null){if(spentPoints(f)+s.costForRank(rank(m.player,s)+1)<=f.maxLevel()&&f.upgradeSkill(s)){for(Dish d:Dish.values())if(s==d.unlock)m.player.discoverRecipe(recipeKey(d));plugin.savePlayerData();drawTree(m);}else m.player.sendMessage("Skill locked, maxed, or not enough skill points.");}return;}
+        if(m.type.equals("recipes")){String type=switch(slot){case 4->"stationRecipe";case 10->Dish.PIE.blockRecipe();case 13->Dish.WAGYU.blockRecipe();case 16->Dish.SUSHI.blockRecipe();case 19->Dish.PIE.foodRecipe();case 22->Dish.WAGYU.foodRecipe();case 25->Dish.SUSHI.foodRecipe();case 11->BookType.LOOT.recipe();case 14->BookType.FISH_LURE.recipe();case 15->BookType.SEA_LUCK.recipe();default->null;};if(type!=null)later(m,()->recipe(m.player,type));else if(slot==31)later(m,()->plugin.openCharacterMenu(m.player));return;}
+        if(m.type.endsWith("Recipe")){if(slot==31){later(m,()->recipes(m.player));return;}for(BookType b:BookType.values())if(m.type.equals(b.recipe())&&(slot==10||slot==13||slot==16)){craftBook(m.player,b,(slot-10)/3+1);return;}return;}
+        if(m.running){if(slot==31){int marker=(int)((System.nanoTime()-m.start)/SLOT_NS);boolean pass=available(m)&&marker==m.target;finish(m,pass,pass?"Perfect cook":marker<m.target?"Undercooked":"Overcooked");}return;}
+        if(m.finished){if(slot==31&&available(m))ready(m);return;}if(!available(m))return;
+        for(int effect=0;effect<4;effect++)if(slot==EFFECT_SLOTS[effect]){if(effect==0||rank(m.player,m.dish.effects[effect-1])>0){m.effect=effect;ready(m);}return;}
+        if(slot==31)start(m);else if(slot==35)later(m,()->recipe(m.player,m.dish.foodRecipe()));
+    }
     private void later(Menu m,Runnable task){Bukkit.getScheduler().runTask(plugin,()->{if(m.player.isOnline()&&m.player.getOpenInventory().getTopInventory()==m.inv)task.run();});}
     @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu)e.setCancelled(true);}
-    @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Menu m&&m.running)finish(m,false,"Baking interrupted");}
-    @EventHandler public void quit(PlayerQuitEvent e){Menu m=active.get(e.getPlayer().getUniqueId());if(m!=null)finish(m,false,"Baking interrupted");}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(e.getRecipe() instanceof Keyed k&&k.getKey().equals(recipeKey)&&(!(e.getWhoClicked() instanceof Player p)||rank(p,PIE)==0))e.setCancelled(true);}
-    @EventHandler public void prepare(PrepareItemCraftEvent e){if(e.getRecipe() instanceof Keyed k&&k.getKey().equals(recipeKey)&&(!(e.getView().getPlayer() instanceof Player p)||rank(p,PIE)==0))e.getInventory().setResult(null);}
+    @EventHandler public void close(InventoryCloseEvent e){if(e.getInventory().getHolder() instanceof Menu m&&m.running)finish(m,false,"Cooking interrupted");}
+    @EventHandler public void quit(PlayerQuitEvent e){Menu m=active.get(e.getPlayer().getUniqueId());if(m!=null)finish(m,false,"Cooking interrupted");}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){Dish d=recipeDish(e.getRecipe());if(d!=null&&(!(e.getWhoClicked() instanceof Player p)||rank(p,d.unlock)==0))e.setCancelled(true);}
+    @EventHandler public void prepare(PrepareItemCraftEvent e){Dish d=recipeDish(e.getRecipe());if(d!=null&&(!(e.getView().getPlayer() instanceof Player p)||rank(p,d.unlock)==0))e.getInventory().setResult(null);}
     @EventHandler(ignoreCancelled=true) public void crafter(CrafterCraftEvent e){if(ovenItem(e.getResult())||stationItem(e.getResult()))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void place(BlockPlaceEvent e){if(e.getBlockPlaced().getState() instanceof TileState t){if(ovenItem(e.getItemInHand())){t.getPersistentDataContainer().set(ovenKey,PersistentDataType.BYTE,(byte)1);t.update();decor.refresh(e.getBlockPlaced());}else if(stationItem(e.getItemInHand())){t.getPersistentDataContainer().set(stationKey,PersistentDataType.BYTE,(byte)1);t.update();decor.refresh(e.getBlockPlaced());}}}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void interact(PlayerInteractEvent e){if(e.getAction()!=Action.RIGHT_CLICK_BLOCK)return;if(station(e.getClickedBlock())){e.setCancelled(true);if(e.getHand()==EquipmentSlot.HAND)plugin.openCharacterMenu(e.getPlayer());return;}if(!oven(e.getClickedBlock()))return;e.setCancelled(true);if(e.getHand()!=EquipmentSlot.HAND)return;Player p=e.getPlayer();if(rank(p,PIE)==0){p.sendMessage("Unlock Pie Making first.");return;}Menu m=new Menu(p,"oven",e.getClickedBlock());ready(m);open(m);}
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void breakOven(BlockBreakEvent e){boolean st=station(e.getBlock());if(!st&&!oven(e.getBlock()))return;e.setDropItems(false);decor.remove(e.getBlock());if(e.getPlayer().getGameMode()!=GameMode.CREATIVE&&(st||e.getBlock().isPreferredTool(e.getPlayer().getInventory().getItemInMainHand())))e.getBlock().getWorld().dropItemNaturally(e.getBlock().getLocation(),st?stationItem():ovenItem());}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void interact(PlayerInteractEvent e){if(e.getAction()!=Action.RIGHT_CLICK_BLOCK)return;if(station(e.getClickedBlock())){e.setCancelled(true);if(e.getHand()==EquipmentSlot.HAND)plugin.openCharacterMenu(e.getPlayer());return;}if(!oven(e.getClickedBlock()))return;e.setCancelled(true);if(e.getHand()!=EquipmentSlot.HAND)return;Player p=e.getPlayer();Dish d=Dish.of(e.getClickedBlock().getType());if(rank(p,d.unlock)==0){p.sendMessage("Unlock "+d.unlock.name+" first.");return;}Menu m=new Menu(p,"oven",e.getClickedBlock());ready(m);open(m);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void breakOven(BlockBreakEvent e){boolean st=station(e.getBlock());if(!st&&!oven(e.getBlock()))return;e.setDropItems(false);decor.remove(e.getBlock());if(e.getPlayer().getGameMode()!=GameMode.CREATIVE&&(st||e.getBlock().isPreferredTool(e.getPlayer().getInventory().getItemInMainHand())))e.getBlock().getWorld().dropItemNaturally(e.getBlock().getLocation(),st?stationItem():ovenItem(Dish.of(e.getBlock().getType())));}
+    @EventHandler(ignoreCancelled=true) public void openVanilla(InventoryOpenEvent e){if(e.getInventory().getHolder() instanceof BlockState b&&oven(b.getBlock()))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void move(InventoryMoveItemEvent e){if(e.getDestination().getHolder() instanceof BlockState b&&oven(b.getBlock())||e.getSource().getHolder() instanceof BlockState s&&oven(s.getBlock()))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void burn(FurnaceBurnEvent e){if(oven(e.getBlock()))e.setCancelled(true);}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void eat(PlayerItemConsumeEvent e){ItemStack i=e.getItem();if(!i.hasItemMeta())return;String data=i.getItemMeta().getPersistentDataContainer().get(pieKey,PersistentDataType.STRING);if(data==null)return;String[] parts=data.split(":");try{int effect=Integer.parseInt(parts[0]),seconds=Integer.parseInt(parts[1]);PotionEffectType type=switch(effect){case 1->PotionEffectType.INVISIBILITY;case 2->PotionEffectType.HASTE;case 3->PotionEffectType.REGENERATION;default->null;};if(type!=null&&seconds>0&&seconds<=300){Player p=e.getPlayer();Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled()&&p.isOnline()&&!p.isDead())p.addPotionEffect(new PotionEffect(type,seconds*20,0));});}}catch(RuntimeException ignored){}}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void eat(PlayerItemConsumeEvent e){
+        ItemStack i=e.getItem();if(!i.hasItemMeta())return;String data=i.getItemMeta().getPersistentDataContainer().get(pieKey,PersistentDataType.STRING);if(data==null)return;
+        try{String[] parts=data.split(":");int effect=Integer.parseInt(parts[0]),seconds=Integer.parseInt(parts[1]),amp=parts.length>2?Integer.parseInt(parts[2]):0;
+            PotionEffectType type=switch(effect){case 1->PotionEffectType.INVISIBILITY;case 2->PotionEffectType.HASTE;case 3->PotionEffectType.REGENERATION;case 4->PotionEffectType.FIRE_RESISTANCE;case 5->PotionEffectType.SPEED;case 6->PotionEffectType.STRENGTH;case 7->PotionEffectType.WATER_BREATHING;case 8->PotionEffectType.LUCK;case 9->PotionEffectType.ABSORPTION;default->null;};
+            if(type!=null&&seconds>0&&seconds<=300&&amp>=0&&amp<=(effect==9?2:0)){Player p=e.getPlayer();Bukkit.getScheduler().runTask(plugin,()->{if(!e.isCancelled()&&p.isOnline()&&!p.isDead())p.addPotionEffect(new PotionEffect(type,seconds*20,amp));});}
+        }catch(RuntimeException ignored){}
+    }
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void feedYoung(PlayerInteractEntityEvent e){
+        if(!(e.getRightClicked() instanceof Animals a)||a.isAdult()||!farmAnimal(a)||a.getAge()>=0)return;
+        Player p=e.getPlayer();int r=rank(p,GROWTH);if(r==0||p.getGameMode()!=GameMode.SURVIVAL)return;
+        ItemStack held=e.getHand()==EquipmentSlot.HAND?p.getInventory().getItemInMainHand():p.getInventory().getItemInOffHand();
+        if(held==null||!a.isBreedItem(held)||!feeding.add(a.getUniqueId()))return;
+        int before=a.getAge();Bukkit.getScheduler().runTask(plugin,()->{feeding.remove(a.getUniqueId());if(a.isValid()&&!a.isAdult()&&a.getAge()>before+2)a.setAge((int)Math.ceil(a.getAge()*(1-r*.2)));});
+    }
     private boolean mature(Block b){return CROPS.contains(b.getType())&&b.getBlockData() instanceof Ageable a&&a.getAge()==a.getMaximumAge();}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void harvest(BlockBreakEvent e){Player p=e.getPlayer();PlayerProfile f=profile(p);if(f==null||p.getGameMode()!=GameMode.SURVIVAL||!e.isDropItems())return;
         if(!mature(e.getBlock())){double value=switch(e.getBlock().getType()){case PUMPKIN,MELON->1;case SUGAR_CANE->.5;case BAMBOO,KELP,KELP_PLANT->.25;case SWEET_BERRY_BUSH->e.getBlock().getBlockData() instanceof Ageable a && a.getAge()==a.getMaximumAge()?.5:0;default->0;};if(value>0&&!plugin.placedBlocks.farmPlaced(e.getBlock()))xp(p,value,null);return;}xp(p,e.getBlock().getType()==Material.NETHER_WART?2:1,null);int radius=rank(p,ADJ);if(radius==0||!harvesting.add(p.getUniqueId()))return;Block origin=e.getBlock();try{for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++){if(x==0&&z==0)continue;Block b=origin.getRelative(x,0,z);if(mature(b)&&plugin.canBreakKingdomBlock(p,b))p.breakBlock(b);}}finally{harvesting.remove(p.getUniqueId());}}
@@ -220,7 +332,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
     @EventHandler(ignoreCancelled=true) public void fish(PlayerFishEvent e){if(e.getState()==PlayerFishEvent.State.CAUGHT_FISH&&e.getCaught() instanceof Item i){double value=switch(i.getItemStack().getType()){case COD,SALMON,TROPICAL_FISH,PUFFERFISH->6;case BOW,FISHING_ROD,ENCHANTED_BOOK,NAME_TAG,NAUTILUS_SHELL,SADDLE->12;default->2;};xp(e.getPlayer(),value,FISH);}}
     @EventHandler(ignoreCancelled=true) public void hunger(EntityExhaustionEvent e){if(e.getEntity() instanceof Player p&&profile(p)!=null)e.setExhaustion(e.getExhaustion()*.85f);}
     @EventHandler(ignoreCancelled=true) public void beeEnter(EntityEnterBlockEvent e){if(station(e.getBlock()))e.setCancelled(true);}
-    @EventHandler(ignoreCancelled=true) public void stationPiston(BlockPistonExtendEvent e){if(e.getBlocks().stream().anyMatch(this::station))e.setCancelled(true);}
-    @EventHandler(ignoreCancelled=true) public void stationRetract(BlockPistonRetractEvent e){if(e.getBlocks().stream().anyMatch(this::station))e.setCancelled(true);}
-    @EventHandler public void join(PlayerJoinEvent e){e.getPlayer().discoverRecipe(stationRecipeKey);if(rank(e.getPlayer(),PIE)>0)e.getPlayer().discoverRecipe(recipeKey);else e.getPlayer().undiscoverRecipe(recipeKey);}
+    @EventHandler(ignoreCancelled=true) public void stationPiston(BlockPistonExtendEvent e){if(e.getBlocks().stream().anyMatch(b->station(b)||oven(b)))e.setCancelled(true);}
+    @EventHandler(ignoreCancelled=true) public void stationRetract(BlockPistonRetractEvent e){if(e.getBlocks().stream().anyMatch(b->station(b)||oven(b)))e.setCancelled(true);}
+    @EventHandler public void join(PlayerJoinEvent e){e.getPlayer().discoverRecipe(stationRecipeKey);for(Dish d:Dish.values())if(rank(e.getPlayer(),d.unlock)>0)e.getPlayer().discoverRecipe(recipeKey(d));else e.getPlayer().undiscoverRecipe(recipeKey(d));}
 }

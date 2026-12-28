@@ -397,8 +397,9 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 savedProfile.skillToken = Math.min(savedProfile.skillToken, Math.max(0, savedProfile.level - BlacksmithForge.spentPoints(savedProfile)));
             }
             if (savedProfession == Profession.FARMER) {
+                FarmerCooking.migrateSkills(savedProfile);
                 int spent = FarmerCooking.spentPoints(savedProfile);
-                savedProfile.skillToken = Math.min(savedProfile.skillToken, Math.max(0, 20 - spent));
+                savedProfile.skillToken = Math.min(savedProfile.skillToken, Math.max(0, savedProfile.level - spent));
             }
             savedProfile.skillResetAvailableAt = Math.max(0L, players.getLong(playerID + ".skillResetAvailableAt"));
             if (savedProfile.level >= savedProfile.maxLevel()) savedProfile.xp = 0;
