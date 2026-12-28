@@ -80,6 +80,7 @@ final class BlacksmithForge implements Listener {
         final UUID owner;
         final PlayerProfile profile;
         final Screen screen;
+        org.bukkit.block.Block station;
         final Inventory inventory;
         int piece;
         int category;
@@ -257,9 +258,7 @@ final class BlacksmithForge implements Listener {
         inventory.setItem(45, icon(Material.ARROW, "<yellow>Character Overview"));
         inventory.setItem(17, icon(Material.GRINDSTONE, "<gold>Reset Skill Tree",
                 "<yellow>Click to preview your new level."));
-        boolean forgeUnlocked = rank(m.profile, START) > 0;
-        inventory.setItem(53, icon(Material.SMITHING_TABLE, forgeUnlocked ? "<gold>Open Forge" : "<gray>Forge Locked",
-                forgeUnlocked ? "<yellow>Click to open in Survival" : "<red>Requires Blacksmith Foundation"));
+        
     }
 
     private ItemStack treeIcon(PlayerProfile profile, Skill skill) {
@@ -280,10 +279,11 @@ final class BlacksmithForge implements Listener {
         if(skill==UTILITY)return "Utility "+(rank==2?3:1)+"; Feather Falling "+(rank==2?4:1);
         return "Unlocked";
     }
-    void open(Player p) {
+    void open(Player p, org.bukkit.block.Block block) {
+        if(!plugin.forgeStation.available(p,block))return;
         PlayerProfile a = profile(p);
         if (a == null || rank(a,START)==0 || p.getGameMode()!=GameMode.SURVIVAL) { p.sendMessage(text("<red>Requires a survival Blacksmith with the free foundation skill.")); return; }
-        Menu m = new Menu(p,a,Screen.SELECT,"Blacksmith Forge"); renderSelect(m); p.openInventory(m.inventory);
+        Menu m = new Menu(p,a,Screen.SELECT,"Blacksmith Forge"); m.station=block; renderSelect(m); p.openInventory(m.inventory);
     }
     private Material ingredient(int piece) { return diamond(piece) ? Material.DIAMOND : Material.IRON_INGOT; }
     private boolean canForge(Menu m) { return canForge(m.profile,m.piece); }
@@ -346,11 +346,11 @@ final class BlacksmithForge implements Listener {
         p.getInventory().setStorageContents(items); return true;
     }
     private void start(Player p, Menu m) {
-        if(profile(p)!=m.profile || p.getGameMode()!=GameMode.SURVIVAL || active.containsKey(p.getUniqueId())) return;
+        if(!plugin.forgeStation.available(p,m.station)||profile(p)!=m.profile || p.getGameMode()!=GameMode.SURVIVAL || active.containsKey(p.getUniqueId())) return;
         if(!canForge(m)) { p.sendMessage(text("<red>Unlock the required equipment skill first.")); return; }
         if(!pay(p,ingredient(m.piece),forgeCost(m.piece))) return;
         plugin.recordStat("resources.forging."+ingredient(m.piece).name(),forgeCost(m.piece));
-        Menu play=new Menu(p,m.profile,Screen.PLAY,"Forge: time your strikes"); play.piece=m.piece; play.selected.addAll(m.selected);
+        Menu play=new Menu(p,m.profile,Screen.PLAY,"Forge: time your strikes"); play.station=m.station; play.piece=m.piece; play.selected.addAll(m.selected);
         Session s=new Session(play,rank(m.profile,qualitySkill(m.piece)),ticks); active.put(p.getUniqueId(),s); renderGame(s); p.openInventory(play.inventory);
     }
     private void renderGame(Session s) {
@@ -370,18 +370,18 @@ final class BlacksmithForge implements Listener {
         for(Session s:List.copyOf(active.values())) {
             Player p=Bukkit.getPlayer(s.menu.owner);
             if(p==null) continue;
-            if(profile(p)!=s.menu.profile || p.getGameMode()!=GameMode.SURVIVAL || p.getOpenInventory().getTopInventory()!=s.menu.inventory || ticks>=s.deadline) { finish(p,s,0); continue; }
+            if(!plugin.forgeStation.available(p,s.menu.station)||profile(p)!=s.menu.profile || p.getGameMode()!=GameMode.SURVIVAL || p.getOpenInventory().getTopInventory()!=s.menu.inventory || ticks>=s.deadline) { finish(p,s,0); continue; }
             int step=(int)((ticks-s.roundStart)/(diamond(s.piece)?2:3))%16;
             int position=step<=8?step:16-step;
             if(position!=s.position) { s.position=position; renderGame(s); }
         }
     }
     private void strike(Player p, Session s) {
-        if(ticks<s.nextStrike || s.round>=3 || profile(p)!=s.menu.profile || p.getGameMode()!=GameMode.SURVIVAL) return;
+        if(!plugin.forgeStation.available(p,s.menu.station)||ticks<s.nextStrike || s.round>=3 || profile(p)!=s.menu.profile || p.getGameMode()!=GameMode.SURVIVAL) return;
         int distance=Math.abs(s.position-4), hit=distance==0?2:distance==1?1:0;
         s.hits[s.round++]=hit; s.score+=hit;
         p.playSound(p.getLocation(),Sound.BLOCK_ANVIL_HIT,0.7f,hit==2?1.5f:hit==1?1.1f:0.6f);
-        if(s.round==3) { int quality=s.score==6?3:s.score>=4?2:s.score>=2?1:0; finish(p,s,quality); navigate(p,s.menu,()->open(p)); }
+        if(s.round==3) { int quality=s.score==6?3:s.score>=4?2:s.score>=2?1:0; finish(p,s,quality); navigate(p,s.menu,()->open(p,s.menu.station)); }
         else { s.roundStart=ticks; s.nextStrike=ticks+4; s.position=0; renderGame(s); }
     }
     private void finish(Player p, Session s, int quality) {
@@ -442,7 +442,7 @@ final class BlacksmithForge implements Listener {
         if(!(e.getWhoClicked() instanceof Player p)||!m.owner.equals(p.getUniqueId())||profile(p)!=m.profile||e.getClick()!=ClickType.LEFT) return;
         int slot=e.getRawSlot();
         if(m.screen==Screen.TREE) {
-            if(slot==45) navigate(p,m,()->back.accept(p)); else if(slot==53) navigate(p,m,()->open(p));
+            if(slot==45) navigate(p,m,()->back.accept(p)); 
             else if(slot==17) navigate(p,m,()->plugin.openSkillReset(p));
             else { Skill s=TREE.get(slot); if(s!=null && m.profile.upgradeSkill(s)) { plugin.savePlayerData(); renderTree(m); } }
         } else if(m.screen==Screen.SELECT) {
@@ -458,7 +458,7 @@ final class BlacksmithForge implements Listener {
             else if(slot==53) navigate(p,m,p::closeInventory);
         } else {
             Session s=active.get(p.getUniqueId()); if(s==null||s.menu!=m) return;
-            if(slot==40) strike(p,s); else if(slot==49) { finish(p,s,0); navigate(p,m,()->open(p)); }
+            if(slot==40) strike(p,s); else if(slot==49) { finish(p,s,0); navigate(p,m,()->open(p,s.menu.station)); }
         }
     }
     @EventHandler public void drag(InventoryDragEvent e) { if(e.getView().getTopInventory().getHolder() instanceof Menu) e.setCancelled(true); }

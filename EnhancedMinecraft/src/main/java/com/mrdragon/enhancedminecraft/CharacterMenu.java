@@ -130,9 +130,8 @@ public final class CharacterMenu implements Listener {
 
     private void render(Player player, CharacterMenuHolder holder) {
         Inventory inv = holder.getInventory();
-        boolean smithOverview = !holder.details && holder.profile.profession == Profession.BLACKSMITH;
-        inv.setItem(smithOverview ? SMITH_HEAD : HEAD, head(player, holder.profile));
-        if (smithOverview) inv.setItem(FORGE, item(Material.ANVIL, "<gold>Forge", "<gray>Forge high-quality equipment and enchantments.", "<green>Click to open!"));
+        inv.setItem(HEAD, head(player, holder.profile));
+        if (!holder.details) inv.setItem(22, item(Material.IRON_SWORD, "<red>Combat Specialization", "<gray>Independent of your profession", "<green>Click to open!"));
         if (holder.details) {
             Stat[] displayed={Stat.MINING_SPEED,Stat.ORE_MINING_SPEED,Stat.PICKAXE_DURABILITY,Stat.MOVEMENT_SPEED,Stat.ATTACK_DAMAGE,Stat.MAX_HEALTH,Stat.XP_GAIN,Stat.MINING_FORTUNE,Stat.TRIPLE_ORE_CHANCE,Stat.QUADRUPLE_ORE_CHANCE,Stat.LAVA_RESISTANCE};
             Material[] icons={Material.IRON_PICKAXE,Material.REDSTONE,Material.EMERALD,Material.FEATHER,Material.IRON_SWORD,Material.GOLDEN_APPLE,Material.EXPERIENCE_BOTTLE,Material.DIAMOND,Material.IRON_ORE,Material.DIAMOND_ORE,Material.MAGMA_CREAM};
@@ -210,8 +209,8 @@ public final class CharacterMenu implements Listener {
             if (slot == BACK) navigate(player, holder, () -> open(player));
             return;
         }
-        if (slot == FORGE && holder.profile.profession == Profession.BLACKSMITH) {
-            navigate(player, holder, () -> plugin.blacksmith.open(player));
+        if (slot == 22) {
+            navigate(player, holder, () -> plugin.combat.open(player));
         } else if (slot == STATS) {
             navigate(player, holder, () -> open(player, true));
         } else if (slot == SKILLS) {

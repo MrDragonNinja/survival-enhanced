@@ -37,7 +37,7 @@ final class ProfessionSelection implements Listener {
         case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<gray>20 obtainable skill points","<yellow>Click to select");
         case WARRIOR -> item(Material.IRON_SWORD,"<red>Warrior","<gray>Combat and defense specialist","<gray>Weapon specialization and combat abilities","<red>In development");
     };}
-    void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); p.openInventory(m.inventory);}
+    void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); m.inventory.setItem(22,item(Material.IRON_SWORD,"<red>Combat Specialization","<gray>Independent of profession")); p.openInventory(m.inventory);}
     private void confirm(Player p,Profession choice){if(!eligible(p)||!available(choice))return; Menu m=new Menu(p,choice); m.inventory.setItem(4,icon(choice)); m.inventory.setItem(11,item(Material.LIME_DYE,"<green>Confirm","<gray>Continue to trait selection")); m.inventory.setItem(15,item(Material.ARROW,"<yellow>Back")); p.openInventory(m.inventory);}
     @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu)e.setCancelled(true);}
     @EventHandler public void click(InventoryClickEvent e){
@@ -47,7 +47,7 @@ final class ProfessionSelection implements Listener {
         int slot=e.getRawSlot();
         Bukkit.getScheduler().runTask(plugin,()->{
             if(!p.isOnline()||!eligible(p)||p.getOpenInventory().getTopInventory()!=m.inventory)return;
-            if(m.choice==null){Profession choice=OPTIONS.get(slot); if(choice!=null){if(available(choice))confirm(p,choice);else p.sendMessage(mm.deserialize("<red>This profession is still in development."));}}
+            if(m.choice==null){if(slot==22){plugin.combat.open(p);return;}Profession choice=OPTIONS.get(slot); if(choice!=null){if(available(choice))confirm(p,choice);else p.sendMessage(mm.deserialize("<red>This profession is still in development."));}}
             else if(slot==11)plugin.beginProfession(p,m.choice);else if(slot==15)open(p);
         });
     }

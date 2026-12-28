@@ -49,6 +49,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private boolean kingdomsLoaded;
     private CookingTests cookingTests;
     FarmerCooking farmerCooking;
+    CombatSpecialization combat;
+    ForgeStation forgeStation;
 
     @Override
     public void onEnable() {
@@ -78,6 +80,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
         blacksmith = new BlacksmithForge(this, statManager, characterMenu::open);
         getServer().getPluginManager().registerEvents(blacksmith, this);
+        try { combat = new CombatSpecialization(this); } catch (Exception ex) { getLogger().severe("Combat data load failed: " + ex.getMessage()); getServer().getPluginManager().disablePlugin(this); return; }
+        getServer().getPluginManager().registerEvents(combat,this);
+        getServer().getScheduler().runTaskTimer(this,combat::tick,1L,1L);
+        forgeStation = new ForgeStation(this);
+        getServer().getPluginManager().registerEvents(forgeStation,this);
         getServer().getScheduler().runTaskTimer(this, blacksmith::tick, 1L, 1L);
         kingdomManager = new KingdomManager();
         kingdomStorage = new KingdomStorage(new File(getDataFolder(), "kingdoms.yml"));
@@ -560,8 +567,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
             characterMenu.open(player);
         } else if (args.length == 1 && args[0].equalsIgnoreCase("traits")) {
             openTraits(player);
-        } else if (args.length == 1 && args[0].equalsIgnoreCase("forge")) {
-            blacksmith.open(player);
+        } else if (args.length == 1 && args[0].equalsIgnoreCase("combat")) {
+            combat.open(player);
         } else if (args.length == 1 && args[0].equalsIgnoreCase("stats")) {
             if (profile == null) {
                 player.sendMessage(mm.deserialize("<red>You do not have a profile yet!"));
@@ -638,7 +645,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             return List.of();
         }
         if (args.length == 1) {
-            return sender.isOp() ? List.of("select", "stats", "skills", "traits", "forge", "admin") : List.of("select", "stats", "skills", "traits", "forge");
+            return sender.isOp() ? List.of("select", "stats", "skills", "traits", "combat", "admin") : List.of("select", "stats", "skills", "traits", "combat");
         } else if (sender.isOp() && args.length > 0 && args[0].equalsIgnoreCase("admin")) {
             if (args.length == 2) return List.of("tokens", "level", "xp", "test").stream().filter(v -> v.startsWith(args[1].toLowerCase(Locale.ROOT))).toList();
             if(args.length>=3 && args[1].equalsIgnoreCase("test")) {
@@ -690,6 +697,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (combat != null) combat.shutdown();
+        if (forgeStation != null) forgeStation.shutdown();
         if (farmerCooking != null) farmerCooking.shutdown();
         if (cookingTests != null) cookingTests.shutdown();
         if (blacksmith != null) blacksmith.shutdown();
