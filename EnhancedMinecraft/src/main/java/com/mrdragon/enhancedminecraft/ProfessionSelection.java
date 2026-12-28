@@ -11,7 +11,7 @@ import org.bukkit.inventory.*;
 final class ProfessionSelection implements Listener {
     private final EnhancedMinecraft plugin;
     private final MiniMessage mm=MiniMessage.miniMessage();
-    private static final Map<Integer,Profession> OPTIONS=Map.of(10,Profession.MINER,12,Profession.BLACKSMITH,14,Profession.FARMER,16,Profession.WARRIOR);
+    private static final Map<Integer,Profession> OPTIONS=Map.of(11,Profession.MINER,13,Profession.BLACKSMITH,15,Profession.FARMER);
     private static final class Menu implements InventoryHolder {
         final UUID player;
         final Profession choice;
