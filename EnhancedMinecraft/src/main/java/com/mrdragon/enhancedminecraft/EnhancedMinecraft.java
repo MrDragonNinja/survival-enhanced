@@ -134,6 +134,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getPluginManager().registerEvents(farmerCooking, this);
         getServer().getScheduler().runTaskTimer(this, farmerCooking::tick, 1L, 1L);
         getCommand("recipes").setExecutor(farmerCooking);
+        getCommand("combatadmin").setExecutor(combat);
+        getCommand("combatadmin").setTabCompleter(combat);
         getCommand("cooktest").setExecutor(cookingTests);
         getCommand("cooktest").setTabCompleter(cookingTests);
         getCommand("help").setExecutor(help);

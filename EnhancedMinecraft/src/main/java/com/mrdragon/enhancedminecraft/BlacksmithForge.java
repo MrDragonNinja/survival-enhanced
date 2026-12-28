@@ -53,7 +53,12 @@ final class BlacksmithForge implements Listener {
     static int spentPoints(PlayerProfile p) { return TREE.values().stream().mapToInt(s -> Math.min(s.maxLevel, p.getSkillLevel(s.id))*s.cost).sum(); }
     private static final Material[] ARMOR = {Material.IRON_HELMET, Material.IRON_CHESTPLATE, Material.IRON_LEGGINGS, Material.IRON_BOOTS, Material.DIAMOND_HELMET, Material.DIAMOND_CHESTPLATE, Material.DIAMOND_LEGGINGS, Material.DIAMOND_BOOTS, Material.IRON_PICKAXE, Material.IRON_AXE, Material.IRON_SHOVEL, Material.IRON_HOE, Material.DIAMOND_PICKAXE, Material.DIAMOND_AXE, Material.DIAMOND_SHOVEL, Material.DIAMOND_HOE, Material.IRON_SWORD, Material.IRON_SPEAR, Material.IRON_AXE, Material.DIAMOND_SWORD, Material.DIAMOND_SPEAR, Material.DIAMOND_AXE};
     private static final int[] COST = {5,8,7,4,5,8,7,4,3,3,1,2,3,3,1,2,2,1,3,2,1,3};
-    private int forgeCost(int piece) { return (COST[piece]*6+4)/5; }
+    private int forgeCost(int piece) { return COST[piece]; }
+    private int forgeCost(Menu m) {
+        int levels=m.selected.stream().mapToInt(Enchant::level).sum();
+        int quality=rank(m.profile,qualitySkill(m.piece));
+        return (COST[m.piece]*(10+2*levels+quality)+9)/10;
+    }
     private boolean diamond(int piece) { return ARMOR[piece].name().startsWith("DIAMOND_"); }
     private Skill qualitySkill(int piece) { return piece<8?QUALITY:piece<16?TOOL_QUALITY:WEAPON_QUALITY; }
     private double craftingBonus(PlayerProfile p, Material mat) {
@@ -315,23 +320,23 @@ final class BlacksmithForge implements Listener {
     private static final int[] ENCHANT_SLOTS={28,29,30};
     private void renderSelect(Menu m) {
         m.inventory.clear();
-        m.inventory.setItem(0,icon(Material.ANVIL,"<gold><bold>Blacksmith's Forge","<gray>Choose equipment and prioritize enchantments.","<gray>Three timed strikes determine craftsmanship."));
+        m.inventory.setItem(0,icon(Material.ANVIL,"<gold><bold>Blacksmith's Forge","<gray>Choose equipment and enchantments.","<gray>Three timed strikes determine craftsmanship."));
         for(int c=0;c<3;c++) m.inventory.setItem(1+c*3,icon(new Material[]{Material.IRON_CHESTPLATE,Material.IRON_PICKAXE,Material.IRON_SWORD}[c],(m.category==c?"<green>":"<gray>")+new String[]{"Armor","Tools","Weapons"}[c]));
         for(int i=m.category*8;i<Math.min(ARMOR.length,m.category*8+8);i++) {
             boolean unlocked=canForge(m.profile,i);
-            m.inventory.setItem((m.category==2?WEAPON_SLOTS:PIECE_SLOTS)[i%8],icon(ARMOR[i],(i==m.piece?"<gold>Selected: ":unlocked?"<white>":"<red>Locked: ")+label(ARMOR[i]),"<gray>Cost: <yellow>"+forgeCost(i)+" "+label(ingredient(i)),unlocked?"<green>Available":"<red>Requires equipment forging skills","<gray>Potential durability: +"+(rank(m.profile,qualitySkill(i))*(i<8?5:10))+"%"));
+            m.inventory.setItem((m.category==2?WEAPON_SLOTS:PIECE_SLOTS)[i%8],icon(ARMOR[i],(i==m.piece?"<gold>Selected: ":unlocked?"<white>":"<red>Locked: ")+label(ARMOR[i]),"<gray>Base cost: <yellow>"+forgeCost(i)+" "+label(ingredient(i)),unlocked?"<green>Available":"<red>Requires equipment forging skills","<gray>Potential durability: +"+(rank(m.profile,qualitySkill(i))*(i<8?5:10))+"%"));
         }
-        m.inventory.setItem(11,icon(ARMOR[m.piece],"<gold>Selected: "+label(ARMOR[m.piece]),"<gray>Choose enchantments in priority order.","<gray>Materials: "+forgeCost(m.piece)+" "+label(ingredient(m.piece))));
-        m.inventory.setItem(20,icon(ingredient(m.piece),"<yellow>Material cost: "+forgeCost(m.piece),"<gray>Includes the 20% forging surcharge."));
+        m.inventory.setItem(11,icon(ARMOR[m.piece],"<gold>Selected: "+label(ARMOR[m.piece]),"<gray>Select desired enchantments.","<gray>Materials: "+forgeCost(m)+" "+label(ingredient(m.piece))));
+        m.inventory.setItem(20,icon(ingredient(m.piece),"<yellow>Material cost: "+forgeCost(m),"<gray>+20% per enchantment level","<gray>+10% per quality rank"));
         List<Enchant> list=options(m);
         for(int i=0;i<3;i++) {
             if(i>=list.size()) { m.inventory.setItem(ENCHANT_SLOTS[i],icon(Material.GRAY_DYE,"<gray>Locked enchantment")); continue; }
             Enchant e=list.get(i); int order=m.selected.indexOf(e);
-            m.inventory.setItem(ENCHANT_SLOTS[i],icon(Material.ENCHANTED_BOOK,(order>=0?"<green>#"+(order+1)+" ":"<gray>")+e.name()+" "+e.level(),"<gray>Click to toggle selection"));
+            m.inventory.setItem(ENCHANT_SLOTS[i],icon(Material.ENCHANTED_BOOK,(order>=0?"<green>#"+(order+1)+" ":"<gray>")+e.name()+" "+e.level(),"<gray>Click to toggle selection","<gray>Material surcharge: +"+(e.level()*20)+"%"));
         }
         m.inventory.setItem(40,icon(canForge(m)?Material.ANVIL:Material.BARRIER,canForge(m)?"<gold><bold>Begin quality forging":"<red>Quality forging locked","<gray>Three strikes; poor results weaken equipment.","<gray>Materials consumed when you start."));
         m.inventory.setItem(45,icon(Material.ARROW,"<yellow>Character overview"));
-        m.inventory.setItem(49,icon(Material.BOOK,"<gold>Forging guide","<gray>Green: 2 points, yellow: 1, red: 0.","<gray>0-1 points: poor craftsmanship.","<gray>Perfect items require maxed applicable attributes."));
+        m.inventory.setItem(49,icon(Material.BOOK,"<gold>Forging guide","<gray>Green: 2 points, yellow: 1, red: 0.","<gray>0-1 points: poor craftsmanship.","<gray>Enchantments scale with your score.","<gray>Single-level enchants require 5/6."));
         m.inventory.setItem(53,icon(Material.BARRIER,"<red>Close forge"));
     }
     private String label(Material m) { return m.name().toLowerCase(Locale.ROOT).replace('_',' '); }
@@ -348,8 +353,9 @@ final class BlacksmithForge implements Listener {
     private void start(Player p, Menu m) {
         if(!plugin.forgeStation.available(p,m.station)||profile(p)!=m.profile || p.getGameMode()!=GameMode.SURVIVAL || active.containsKey(p.getUniqueId())) return;
         if(!canForge(m)) { p.sendMessage(text("<red>Unlock the required equipment skill first.")); return; }
-        if(!pay(p,ingredient(m.piece),forgeCost(m.piece))) return;
-        plugin.recordStat("resources.forging."+ingredient(m.piece).name(),forgeCost(m.piece));
+        m.selected.retainAll(options(m));
+        if(!pay(p,ingredient(m.piece),forgeCost(m))) return;
+        plugin.recordStat("resources.forging."+ingredient(m.piece).name(),forgeCost(m));
         Menu play=new Menu(p,m.profile,Screen.PLAY,"Forge: time your strikes"); play.station=m.station; play.piece=m.piece; play.selected.addAll(m.selected);
         Session s=new Session(play,rank(m.profile,qualitySkill(m.piece)),ticks); active.put(p.getUniqueId(),s); renderGame(s); p.openInventory(play.inventory);
     }
@@ -407,12 +413,13 @@ final class BlacksmithForge implements Listener {
     }
     private void award(Player p, PlayerProfile a, int piece, int quality, int rank, List<Enchant> enchants, int score) {
         ItemStack item=new ItemStack(ARMOR[piece]); ItemMeta meta=item.getItemMeta();
-        int percent=quality==0?-30:(int)Math.round((piece<8?5.0:10.0)*rank*quality/3);
+        int percent=score<2?-30:(int)Math.round((piece<8?5.0:10.0)*rank*score/6.0);
         if(percent!=0 && meta instanceof Damageable damage) damage.setMaxDamage((int)Math.round(item.getType().getMaxDurability()*(1+percent/100.0)));
         List<Enchant> applied=new ArrayList<>();
-        for(int i=0;i<Math.min(quality==0?3:quality,enchants.size());i++) {
-            Enchant e=enchants.get(i);
-            if(quality==0) { if(e.level()<=1) continue; e=new Enchant(e.enchantment(),e.name(),e.level()-1); }
+        for(Enchant requested:enchants) {
+            int level=score<2?0:requested.enchantment().getMaxLevel()==1?(score>=5?1:0):requested.level()*score/6;
+            if(level<=0)continue;
+            Enchant e=new Enchant(requested.enchantment(),requested.name(),level);
             Enchant candidate=e;
             if(e.enchantment().canEnchantItem(item) && applied.stream().noneMatch(other->other.enchantment().conflictsWith(candidate.enchantment())) && meta.addEnchant(e.enchantment(),e.level(),false)) applied.add(e);
         }
@@ -430,7 +437,7 @@ final class BlacksmithForge implements Listener {
         meta.getPersistentDataContainer().set(creatorKey,PersistentDataType.STRING,p.getUniqueId().toString()); item.setItemMeta(meta);
         p.getInventory().addItem(item).values().forEach(left->p.getWorld().dropItemNaturally(p.getLocation(),left));
         if(profile(p)==a && p.getGameMode()==GameMode.SURVIVAL) {
-            int base=forgeCost(piece)*(diamond(piece)?20:5); int xp=(int)Math.round(base*forgeBonus(a,piece)*(1+quality*0.25)*(1+stats.getBonus(p,Stat.XP_GAIN)));
+            int base=((COST[piece]*6+4)/5)*(diamond(piece)?20:5); int xp=(int)Math.round(base*forgeBonus(a,piece)*(1+quality*0.25)*(1+stats.getBonus(p,Stat.XP_GAIN)));
             plugin.awardProfessionXP(p,a,xp); p.sendMessage(text("<gold>"+qualityName+" equipment forged!"));
             plugin.savePlayerData();
         }

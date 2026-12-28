@@ -28,13 +28,13 @@ final class ProgressionEffects {
         if(tick>=n.nextSound) { sound(p,n.pending,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
         display(p,n);
     }
-    private void display(Player p, Notice n) { p.sendActionBar(mm.deserialize("<green>+"+n.total+" <gold>"+name(n.profession)+" XP")); }
+    private void display(Player p, Notice n) { if(plugin.combat!=null&&plugin.combat.showingXp(p))return; p.sendActionBar(mm.deserialize("<green>+"+n.total+" <gold>"+name(n.profession)+" XP")); }
     void tick() {
         tick++;
         Iterator<Map.Entry<UUID,Notice>> it=notices.entrySet().iterator();
         while(it.hasNext()) {
             var entry=it.next(); Player p=Bukkit.getPlayer(entry.getKey()); Notice n=entry.getValue();
-            if(p==null || tick>=n.expires) { if(p!=null) p.sendActionBar(net.kyori.adventure.text.Component.empty()); it.remove(); continue; }
+            if(p==null || tick>=n.expires) { if(p!=null&&(plugin.combat==null||!plugin.combat.showingXp(p))) p.sendActionBar(net.kyori.adventure.text.Component.empty()); it.remove(); continue; }
             if(n.pending>0 && tick>=n.nextSound) { sound(p,n.pending,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
             if(tick%10==0) display(p,n);
         }

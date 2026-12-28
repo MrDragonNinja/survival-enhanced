@@ -32,7 +32,14 @@ commands:
     description: Test cooking minigames
     usage: /cooktest <1|2|3> [player]
     permission: enhancedminecraft.cooktest
+  combatadmin:
+    description: Test combat progression
+    usage: /combatadmin <setlevel|addxp|reset|resetcooldowns> <player> [amount]
+    permission: enhancedminecraft.combatadmin
 permissions:
+  enhancedminecraft.combatadmin:
+    description: Manage combat testing
+    default: op
   enhancedminecraft.serverstats:
     description: Access server statistics
     default: op
