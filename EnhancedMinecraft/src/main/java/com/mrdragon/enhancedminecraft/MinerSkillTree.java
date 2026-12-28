@@ -95,39 +95,8 @@ public class MinerSkillTree implements Listener {
     private ItemStack createSkillItem(Node node, PlayerProfile profile) {
         Skill skill = node.skill();
         int rank = Math.min(skill.maxLevel, profile.getSkillLevel(skill.id));
-        boolean maxed = rank == skill.maxLevel;
-        boolean locked = !MinerSkills.specializationAllowed(profile, skill);
-        ItemStack item = new ItemStack(skill.icon);
-        ItemMeta meta = item.getItemMeta();
-        String status;
-        if (locked) status = "<red>Locked: another specialization chosen";
-        else if (maxed) status = "<green>Max rank";
-        else if (!skill.meetsPrerequisite(profile)) status = "<red>Requires " + skill.prerequisite.name + " rank 1";
-        else if (profile.skillToken < skill.cost) status = "<red>Not enough skill tokens";
-        else status = rank == 0 ? "<green>Click to unlock" : "<green>Click to upgrade";
-        meta.displayName(mm.deserialize("<!italic><gold>" + skill.name));
-        List<String> lore = new ArrayList<>();
-        lore.add("<gray>Rank: <white>" + rank + "/" + skill.maxLevel);
-        for (String line : skill.description.split("\\n")) lore.add("<gray>" + line);
-        if (skill == MinerSkills.STARTER && !profile.minerStarterRewardClaimed) lore.add("<gray>Includes a one-time stone pickaxe.");
-        if (skill == MinerSkills.EYE_FOR_ORE) lore.add("<gray>Search cooldown applies even if no ore is found.");
-        if (oreBonus(skill)) {
-            lore.add("<gray>Applies after Fortune. One bonus per block.");
-        }
-        lore.add(rank == 0 ? "<gray>Current bonus: <white>Not unlocked" : "<gray>Current bonus: <green>" + rankDetails(skill, rank));
-        if (!maxed) {
-            lore.add("<gray>Next rank: <yellow>" + rankDetails(skill, rank + 1));
-            lore.add("<yellow>Cost: " + (skill.cost == 0 ? "Free" : skill.cost + " skill token"));
-            lore.add("<gray>Available tokens: <white>" + profile.skillToken);
-        }
-        if (MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || MinerSkills.GREEN.contains(skill)) {
-            lore.add("<gray>Choosing this path locks other specializations.");
-        }
-        lore.add(status);
-        meta.lore(lore.stream().map(line -> mm.deserialize("<!italic>" + line)).toList());
-        meta.setEnchantmentGlintOverride(maxed);
-        item.setItemMeta(meta);
-        return item;
+        boolean specialized = MinerSkills.RED.contains(skill) || MinerSkills.GOLD.contains(skill) || MinerSkills.GREEN.contains(skill);
+        return SkillTooltip.create(skill, rank, profile, skill.description, r -> rankDetails(skill,r), specialized ? "Locks other specializations." : null, !MinerSkills.specializationAllowed(profile,skill));
     }
 
     private String rankDetails(Skill skill, int rank) {
@@ -136,9 +105,9 @@ public class MinerSkillTree implements Listener {
         if (skill == MinerSkills.GUIDING_LIGHT) return "Light level " + rank * 5;
         if (skill == MinerSkills.EXCAVATE_LARGER) return (3 + 2 * rank) + " blocks per side";
         if (skill == MinerSkills.EXCAVATE_FASTER) return (30 - 2 * rank) + "-second cooldown";
-        if (skill == MinerSkills.EXCAVATE) return "3×3×3 area, 30-second base cooldown";
-        if (skill == MinerSkills.EYE_FOR_ORE) return "16-block range, 30-second cooldown";
-        if (skill == MinerSkills.BETTER_ORE) return "+" + amount + " points to the +1 drop chance";
+        if (skill == MinerSkills.EXCAVATE) return "3×3×3 area / 30s cooldown";
+        if (skill == MinerSkills.EYE_FOR_ORE) return "16 blocks / 30s cooldown";
+        if (skill == MinerSkills.BETTER_ORE) return "+" + percent + " added drop chance";
         if (oreBonus(skill)) {
             int extra = skill == MinerSkills.TRIPLE_ORE ? 2 : skill == MinerSkills.QUADRUPLE_ORE ? 3 : 1;
             return percent + " chance for +" + extra + (extra == 1 ? " drop" : " drops");
@@ -152,7 +121,7 @@ public class MinerSkillTree implements Listener {
         if (skill == MinerSkills.CAVE_ENDURANCE) return percent + " less food drain from cave movement";
         if (skill == MinerSkills.SURVIVAL_INSTINCT) return percent + " less damage during Adrenaline";
         if (skill == MinerSkills.HEAT_RESISTANCE) return percent + " less lava damage";
-        if (skill == MinerSkills.DEEP_BREATH) return "About " + percent + " more underwater breathing time";
+        if (skill == MinerSkills.DEEP_BREATH) return "About " + percent + " longer breathing";
         if (skill == MinerSkills.ADRENALINE) return "+" + percent + " speed during Adrenaline";
         if (skill == MinerSkills.CAVE_AGILITY) return "+" + percent + " speed underground";
         if (skill == MinerSkills.DURABILITY || skill == MinerSkills.TOOL_DURABILITY) return percent + " chance to save pickaxe durability";

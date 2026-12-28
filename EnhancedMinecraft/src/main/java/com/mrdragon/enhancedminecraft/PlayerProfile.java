@@ -5,11 +5,12 @@ import java.util.HashMap;
 
 public class PlayerProfile {
     public static final int MAX_LEVEL = 25;
-    public static int maxLevel(Profession profession) { return MAX_LEVEL; }
+    public static int maxLevel(Profession profession) { return profession == Profession.FARMER ? 20 : profession == Profession.BLACKSMITH ? 15 : MAX_LEVEL; }
     public int maxLevel() { return maxLevel(profession); }
     Profession profession;
     int level;
     int xp;
+    int farmerXpHundredths;
     int skillToken;
     long skillResetAvailableAt;
     boolean minerStarterRewardClaimed;
@@ -32,6 +33,8 @@ public class PlayerProfile {
             xp -= calculateRequiredXP();
             level ++;
             skillToken = (int)Math.min(Integer.MAX_VALUE, (long)skillToken + tokensAtLevel(profession, level));
+            if (profession == Profession.BLACKSMITH) skillToken = Math.min(skillToken, Math.max(0, 15 - BlacksmithForge.spentPoints(this)));
+            if (profession == Profession.FARMER) skillToken = Math.min(skillToken, Math.max(0, 20 - FarmerCooking.spentPoints(this)));
         }
         if (level >= maxLevel()) xp = 0;
     }

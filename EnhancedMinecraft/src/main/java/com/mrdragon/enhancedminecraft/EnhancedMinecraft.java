@@ -182,6 +182,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             playerData.set(path + "profession", profile.profession.name());
             playerData.set(path + "level", profile.level);
             playerData.set(path + "xp", profile.xp);
+            playerData.set(path + "farmerXpHundredths", profile.farmerXpHundredths);
             playerData.set(path + "skillToken", profile.skillToken);
             playerData.set(path + "minerTokenSchedule", 2);
             playerData.set(path + "skillResetAvailableAt", profile.skillResetAvailableAt);
@@ -286,16 +287,19 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 || now < profile.skillResetAvailableAt || !profile.previewSkillReset().equals(preview)) return false;
 
         int oldLevel = profile.level, oldXp = profile.xp, oldTokens = profile.skillToken;
+        int oldFraction = profile.farmerXpHundredths;
         long oldCooldown = profile.skillResetAvailableAt;
         var oldSkills = new HashMap<>(profile.skills);
         profile.level = preview.level();
         profile.xp = preview.xp();
+        profile.farmerXpHundredths = 0;
         profile.skillToken = preview.tokens();
         profile.skills.clear();
         profile.skillResetAvailableAt = now + java.time.Duration.ofDays(1).toMillis();
         if (!writePlayerData()) {
             profile.level = oldLevel;
             profile.xp = oldXp;
+            profile.farmerXpHundredths = oldFraction;
             profile.skillToken = oldTokens;
             profile.skills.putAll(oldSkills);
             profile.skillResetAvailableAt = oldCooldown;
@@ -355,6 +359,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
             PlayerProfile savedProfile = new PlayerProfile(savedProfession, level);
             savedProfile.xp = xp;
+            savedProfile.farmerXpHundredths = Math.max(0, Math.min(99, players.getInt(playerID + ".farmerXpHundredths")));
             String tokenPath = playerID + ".skillToken";
             String skillsPath = playerID + ".skills";
             if (!players.contains(tokenPath) && !players.contains(skillsPath)) {
@@ -386,6 +391,14 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 refund += MinerSkills.refundObsoleteSkills(savedProfile);
                 refund += MinerSkills.refundConflictingSpecializations(savedProfile);
                 savedProfile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) savedProfile.skillToken + refund);
+            }
+            if (savedProfession == Profession.BLACKSMITH) {
+                BlacksmithForge.migrateSkills(savedProfile);
+                savedProfile.skillToken = Math.min(savedProfile.skillToken, Math.max(0, savedProfile.level - BlacksmithForge.spentPoints(savedProfile)));
+            }
+            if (savedProfession == Profession.FARMER) {
+                int spent = FarmerCooking.spentPoints(savedProfile);
+                savedProfile.skillToken = Math.min(savedProfile.skillToken, Math.max(0, 20 - spent));
             }
             savedProfile.skillResetAvailableAt = Math.max(0L, players.getLong(playerID + ".skillResetAvailableAt"));
             if (savedProfile.level >= savedProfile.maxLevel()) savedProfile.xp = 0;
@@ -492,6 +505,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         int oldLevel = profile.level, oldXP = profile.xp, oldTokens = profile.skillToken;
         switch (args[1].toLowerCase(Locale.ROOT)) {
             case "tokens" -> {
+                if (profile.profession == Profession.BLACKSMITH && (long) oldTokens + amount + BlacksmithForge.spentPoints(profile) > 15) { sender.sendMessage("Blacksmith has a 15 skill point cap."); return true; }
+                if (profile.profession == Profession.FARMER && (long) oldTokens + amount + FarmerCooking.spentPoints(profile) > 20) { sender.sendMessage("Farmer has a 20 skill point cap."); return true; }
                 if ((long) oldTokens + amount > Integer.MAX_VALUE - PlayerProfile.MAX_LEVEL) { sender.sendMessage("Too many tokens."); return true; }
                 profile.skillToken += amount;
             }
@@ -499,6 +514,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
                 if (amount < oldLevel || amount > profile.maxLevel()) { sender.sendMessage("Level must be between current level and " + profile.maxLevel() + "."); return true; }
                 profile.skillToken = (int) Math.min(Integer.MAX_VALUE, (long) oldTokens + amount - oldLevel);
                 profile.level = amount;
+                if (profile.profession == Profession.BLACKSMITH) profile.skillToken = Math.min(profile.skillToken, Math.max(0, 15 - BlacksmithForge.spentPoints(profile)));
+                if (profile.profession == Profession.FARMER) profile.skillToken = Math.min(profile.skillToken, Math.max(0, 20 - FarmerCooking.spentPoints(profile)));
                 if (amount != oldLevel) profile.xp = 0;
             }
             case "xp" -> profile.addXP(amount);

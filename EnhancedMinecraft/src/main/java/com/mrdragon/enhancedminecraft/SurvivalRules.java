@@ -132,6 +132,6 @@ final class SurvivalRules implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
     void tick(){for(Player p:Bukkit.getOnlinePlayers()){
         if(disableMending())sanitize(p.getInventory());
-        if(plugin.getConfig().getBoolean("survival.slow-natural-regeneration",true)&&!plugin.isHellraiser(p.getUniqueId())){p.setSaturatedRegenRate(p.isSleeping()?20:60);p.setUnsaturatedRegenRate(p.isSleeping()?80:160);}
+        if(plugin.getConfig().getBoolean("survival.slow-natural-regeneration",true)&&!plugin.isHellraiser(p.getUniqueId())){p.setSaturatedRegenRate(p.isSleeping()?10:30);p.setUnsaturatedRegenRate(p.isSleeping()?60:120);}
     }}
 }

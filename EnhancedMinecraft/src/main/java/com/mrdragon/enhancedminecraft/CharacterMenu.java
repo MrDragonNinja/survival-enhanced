@@ -78,7 +78,7 @@ public final class CharacterMenu implements Listener {
                 "<gray>Level <white>" + profile.level + " <gray>→ <green>" + preview.level(),
                 "<gray>Total profession XP <white>" + preview.totalXp() + " <gray>→ <green>" + preview.keptXp(),
                 "<gray>XP toward the next level <white>" + preview.xp(),
-                "<gray>Available skill tokens after reset <white>" + preview.tokens(),
+                "<gray>Available skill points after reset <white>" + preview.tokens(),
                 "<gray>All purchased ranks will be cleared."));
         long remaining = profile.skillResetAvailableAt - System.currentTimeMillis();
         holder.resetCanConfirm = remaining <= 0 && hasResetProgress(profile, preview);
@@ -112,7 +112,7 @@ public final class CharacterMenu implements Listener {
         lore.add(text("<gray>Profession: <aqua>" + profile.profession));
         lore.add(text("<gray>Level: <green>" + profile.level));
         lore.add(text("<gray>XP: <yellow>" + (profile.level >= profile.maxLevel() ? "MAX" : profile.xp + "/" + profile.calculateRequiredXP())));
-        lore.add(text("<gray>Skill tokens: <white>" + profile.skillToken));
+        lore.add(text("<gray>Skill points: <white>" + profile.skillToken));
         lore.add(text("<gray>Traits: <white>" + (profile.traitsConfirmed ? profile.traits.size() + "/5" : "Not selected")));
         List<String> bonuses=new ArrayList<>();
         for(Stat stat:Stat.values()) {
@@ -144,7 +144,7 @@ public final class CharacterMenu implements Listener {
             inv.setItem(BACK, item(Material.ARROW, "<yellow>Back"));
         } else {
             inv.setItem(STATS, item(Material.BOOK, "<gold>Statistics", "<gray>View your character stats.", "<green>Click to open!"));
-            inv.setItem(SKILLS, item(Material.OAK_SAPLING, "<gold>Skill Tree", "<gray>Available tokens: <white>" + holder.profile.skillToken, "<green>Click to open!"));
+            inv.setItem(SKILLS, item(Material.OAK_SAPLING, "<gold>Skill Tree", "<gray>Available points: <white>" + holder.profile.skillToken, "<green>Click to open!"));
             inv.setItem(TRAITS, item(Material.NAME_TAG, "<gold>Character Traits", "<gray>" + (holder.profile.traitsConfirmed ? "View permanent traits" : "Choose your permanent traits"), "<green>Click to open!"));
             inv.setItem(RESET, item(Material.GRINDSTONE, "<gold>Reset Skill Tree",
                     "<gray>Keep 25% of total profession XP.", "<yellow>Click to preview your new level."));
@@ -160,7 +160,7 @@ public final class CharacterMenu implements Listener {
         if (holder.confirmationStart != -1 && elapsed(holder) >= EXPIRE) holder.confirmationStart = -1;
         ItemStack button;
         if (holder.confirmationStart == -1) {
-            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, levels, XP, tokens, skills and traits.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
+            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, levels, XP, skill points, skills and traits.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
         } else if (elapsed(holder) < WAIT) {
             long seconds = (WAIT - elapsed(holder) + 999_999_999L) / 1_000_000_000L;
             button = item(Material.BARRIER, "<red>Retire Character", "<red>This cannot be undone!", "<yellow>Confirm in " + Math.max(1, seconds) + " seconds...");

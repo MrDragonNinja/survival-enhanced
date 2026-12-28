@@ -188,8 +188,8 @@ final class ProgressionEffects {
     void level(Player p, Profession profession, int oldLevel, int level, int tokens, boolean preview) {
         boolean mastery=level==PlayerProfile.maxLevel(profession);
         String prefix=preview?"<gray>[Preview] ":"";
-        p.sendMessage(mm.deserialize(prefix+"<gold>["+name(profession)+"] <green>LEVEL UP! <white>Level "+oldLevel+" -> "+level+" <aqua>(+"+tokens+" Skill Token"+(tokens==1?"":"s")+")"));
-        p.showTitle(Title.title(mm.deserialize(mastery?"<gold><bold>PROFESSION MASTERED":"<gold><bold>LEVEL UP!"),mm.deserialize("<white>"+name(profession)+" "+oldLevel+" -> "+level+" <aqua>+"+tokens+" Token"+(tokens==1?"":"s")),Title.Times.times(Duration.ofMillis(150),Duration.ofSeconds(2),Duration.ofMillis(400))));
+        p.sendMessage(mm.deserialize(prefix+"<gold>["+name(profession)+"] <green>LEVEL UP! <white>Level "+oldLevel+" -> "+level+" <aqua>(+"+tokens+" Skill Point"+(tokens==1?"":"s")+")"));
+        p.showTitle(Title.title(mm.deserialize(mastery?"<gold><bold>PROFESSION MASTERED":"<gold><bold>LEVEL UP!"),mm.deserialize("<white>"+name(profession)+" "+oldLevel+" -> "+level+" <aqua>+"+tokens+" Point"+(tokens==1?"":"s")),Title.Times.times(Duration.ofMillis(150),Duration.ofSeconds(2),Duration.ofMillis(400))));
         levelSound(p,profession,level);
         animation(p,profession,level,"combined");
     }

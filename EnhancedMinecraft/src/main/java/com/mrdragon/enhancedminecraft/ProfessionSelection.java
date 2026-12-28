@@ -32,9 +32,9 @@ final class ProfessionSelection implements Listener {
         item.setItemMeta(meta); return item;
     }
     private ItemStack icon(Profession p){return switch(p){
-        case MINER -> item(Material.DIAMOND_PICKAXE,"<aqua>Miner","<gray>Resource extraction specialist","<green>Faster mining and extra ore drops","<green>Advanced mining abilities","<gray>25 obtainable skill tokens","<yellow>Click to select");
-        case BLACKSMITH -> item(Material.ANVIL,"<gold>Blacksmith","<gray>Equipment manufacturing specialist","<green>Exclusive equipment recipes","<green>Quality forging and enchantments","<gray>25 obtainable skill tokens","<yellow>Click to select");
-        case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<gray>25 obtainable skill tokens","<yellow>Click to select");
+        case MINER -> item(Material.DIAMOND_PICKAXE,"<aqua>Miner","<gray>Resource extraction specialist","<green>Faster mining and extra ore drops","<green>Advanced mining abilities","<gray>25 obtainable skill points","<yellow>Click to select");
+        case BLACKSMITH -> item(Material.ANVIL,"<gold>Blacksmith","<gray>Equipment manufacturing specialist","<green>Exclusive equipment recipes","<green>Quality forging and enchantments","<gray>15 obtainable skill points","<yellow>Click to select");
+        case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<gray>20 obtainable skill points","<yellow>Click to select");
         case WARRIOR -> item(Material.IRON_SWORD,"<red>Warrior","<gray>Combat and defense specialist","<gray>Weapon specialization and combat abilities","<red>In development");
     };}
     void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); p.openInventory(m.inventory);}
