@@ -288,7 +288,7 @@ final class BlacksmithForge implements Listener {
         if(!plugin.forgeStation.available(p,block))return;
         PlayerProfile a = profile(p);
         if (a == null || rank(a,START)==0 || p.getGameMode()!=GameMode.SURVIVAL) { p.sendMessage(text("<red>Requires a survival Blacksmith with the free foundation skill.")); return; }
-        Menu m = new Menu(p,a,Screen.SELECT,"Blacksmith Forge"); m.station=block; renderSelect(m); p.openInventory(m.inventory);
+        Menu m = new Menu(p,a,Screen.SELECT,"Blacksmith Forge"); m.station=block; renderSelect(m); p.openInventory(m.inventory); p.playSound(p.getLocation(),"block.smithing_table.use",.9f,1f);
     }
     private Material ingredient(int piece) { return diamond(piece) ? Material.DIAMOND : Material.IRON_INGOT; }
     private boolean canForge(Menu m) { return canForge(m.profile,m.piece); }
@@ -357,7 +357,7 @@ final class BlacksmithForge implements Listener {
         if(!pay(p,ingredient(m.piece),forgeCost(m))) return;
         plugin.recordStat("resources.forging."+ingredient(m.piece).name(),forgeCost(m));
         Menu play=new Menu(p,m.profile,Screen.PLAY,"Forge: time your strikes"); play.station=m.station; play.piece=m.piece; play.selected.addAll(m.selected);
-        Session s=new Session(play,rank(m.profile,qualitySkill(m.piece)),ticks); active.put(p.getUniqueId(),s); renderGame(s); p.openInventory(play.inventory);
+        Session s=new Session(play,rank(m.profile,qualitySkill(m.piece)),ticks); active.put(p.getUniqueId(),s); renderGame(s); p.openInventory(play.inventory); p.playSound(p.getLocation(),"block.anvil.use",.8f,1f);
     }
     private void renderGame(Session s) {
         Inventory inv=s.menu.inventory;
@@ -386,7 +386,8 @@ final class BlacksmithForge implements Listener {
         if(!plugin.forgeStation.available(p,s.menu.station)||ticks<s.nextStrike || s.round>=3 || profile(p)!=s.menu.profile || p.getGameMode()!=GameMode.SURVIVAL) return;
         int distance=Math.abs(s.position-4), hit=distance==0?2:distance==1?1:0;
         s.hits[s.round++]=hit; s.score+=hit;
-        p.playSound(p.getLocation(),Sound.BLOCK_ANVIL_HIT,0.7f,hit==2?1.5f:hit==1?1.1f:0.6f);
+        p.playSound(p.getLocation(),Sound.BLOCK_ANVIL_HIT,0.85f,hit==2?1.5f:hit==1?1.1f:0.6f);
+        p.playSound(p.getLocation(),hit==2?"block.note_block.pling":hit==1?"block.note_block.hat":"block.note_block.bass",.65f,hit==2?1.6f:.8f);
         if(s.round==3) { int quality=s.score==6?3:s.score>=4?2:s.score>=2?1:0; finish(p,s,quality); navigate(p,s.menu,()->open(p,s.menu.station)); }
         else { s.roundStart=ticks; s.nextStrike=ticks+4; s.position=0; renderGame(s); }
     }
