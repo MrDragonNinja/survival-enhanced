@@ -44,6 +44,7 @@ public final class TraitMenu implements Listener {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(text(name));
         meta.lore(Arrays.stream(lore).map(this::text).toList());
+        meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());
         item.setItemMeta(meta);
         return item;
     }
@@ -58,6 +59,7 @@ public final class TraitMenu implements Listener {
             boolean selected = holder.selected.contains(trait.id());
             List<String> lore = new ArrayList<>();
             for (String line : trait.description().split("\\n")) lore.add("<gray>" + line);
+            lore.add("");
             int points = Math.abs(trait.cost());
             lore.add("<yellow>" + (trait.cost() > 0 ? "Costs " : "Grants ") + points + (points == 1 ? " point" : " points"));
             if (selected) lore.add("<green>Selected");
@@ -68,6 +70,7 @@ public final class TraitMenu implements Listener {
             icon.setItemMeta(meta);
             inv.setItem(slot, icon);
         });
+        for(int i:new int[]{4,13,31,40}) MenuStyle.empty(inv,i,Material.GRAY_STAINED_GLASS_PANE);
         inv.setItem(45, item(Material.ARROW, "<yellow>Back / Cancel"));
         if (!holder.readOnly) inv.setItem(49, item(Traits.valid(holder.selected) ? Material.LIME_DYE : Material.RED_DYE, "<gold>Confirm Traits", "<red>Selections are permanent", Traits.valid(holder.selected) ? "<green>Click to confirm" : "<red>Balance must be nonnegative"));
     }

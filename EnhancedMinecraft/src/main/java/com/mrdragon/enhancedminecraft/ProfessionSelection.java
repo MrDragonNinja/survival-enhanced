@@ -29,7 +29,7 @@ final class ProfessionSelection implements Listener {
         ItemStack item=new ItemStack(material); var meta=item.getItemMeta();
         meta.displayName(mm.deserialize("<!italic>"+name));
         meta.lore(Arrays.stream(lore).map(s->mm.deserialize("<!italic>"+s)).toList());
-        item.setItemMeta(meta); return item;
+        meta.addItemFlags(ItemFlag.values()); item.setItemMeta(meta); return item;
     }
     private ItemStack icon(Profession p){return switch(p){
         case MINER -> item(Material.DIAMOND_PICKAXE,"<aqua>Miner","<gray>Resource extraction specialist","<green>Faster mining and extra ore drops","<green>Advanced mining abilities","<gray>25 obtainable skill points","<yellow>Click to select");
@@ -37,8 +37,8 @@ final class ProfessionSelection implements Listener {
         case FARMER -> item(Material.WHEAT,"<green>Farmer","<gray>Agriculture and food production","<gray>Improved crops and specialized meals","<gray>20 obtainable skill points","<yellow>Click to select");
         case WARRIOR -> item(Material.IRON_SWORD,"<red>Warrior","<gray>Combat and defense specialist","<gray>Weapon specialization and combat abilities","<red>In development");
     };}
-    void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); m.inventory.setItem(22,item(Material.IRON_SWORD,"<red>Combat Specialization","<gray>Independent of profession")); p.openInventory(m.inventory);}
-    private void confirm(Player p,Profession choice){if(!eligible(p)||!available(choice))return; Menu m=new Menu(p,choice); m.inventory.setItem(4,icon(choice)); m.inventory.setItem(11,item(Material.LIME_DYE,"<green>Confirm","<gray>Continue to trait selection")); m.inventory.setItem(15,item(Material.ARROW,"<yellow>Back")); p.openInventory(m.inventory);}
+    void open(Player p){if(!eligible(p))return; Menu m=new Menu(p,null); OPTIONS.forEach((slot,profession)->m.inventory.setItem(slot,icon(profession))); m.inventory.setItem(22,item(Material.IRON_SWORD,"<red>Combat Specialization","<gray>Independent of profession")); MenuStyle.border(m.inventory,Material.GRAY_STAINED_GLASS_PANE); p.openInventory(m.inventory);}
+    private void confirm(Player p,Profession choice){if(!eligible(p)||!available(choice))return; Menu m=new Menu(p,choice); m.inventory.setItem(4,icon(choice)); m.inventory.setItem(11,item(Material.LIME_DYE,"<green>Confirm","<gray>Continue to trait selection")); m.inventory.setItem(15,item(Material.ARROW,"<yellow>Back")); MenuStyle.border(m.inventory,Material.GRAY_STAINED_GLASS_PANE); p.openInventory(m.inventory);}
     @EventHandler public void drag(InventoryDragEvent e){if(e.getView().getTopInventory().getHolder() instanceof Menu)e.setCancelled(true);}
     @EventHandler public void click(InventoryClickEvent e){
         if(!(e.getView().getTopInventory().getHolder() instanceof Menu m))return;

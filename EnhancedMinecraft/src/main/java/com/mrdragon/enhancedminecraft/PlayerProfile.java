@@ -34,7 +34,7 @@ public class PlayerProfile {
             level ++;
             skillToken = (int)Math.min(Integer.MAX_VALUE, (long)skillToken + tokensAtLevel(profession, level));
             if (profession == Profession.BLACKSMITH) skillToken = Math.min(skillToken, Math.max(0, 15 - BlacksmithForge.spentPoints(this)));
-            if (profession == Profession.FARMER) skillToken = Math.min(skillToken, Math.max(0, level - FarmerCooking.spentPoints(this)));
+            if (profession == Profession.FARMER) skillToken = Math.min(skillToken, Math.max(0, maxLevel() - FarmerCooking.spentPoints(this)));
         }
         if (level >= maxLevel()) xp = 0;
     }
@@ -74,8 +74,23 @@ public class PlayerProfile {
         return level >= maxLevel() ? 0 : xpToNextLevel(level);
     }
 
-    private static int xpToNextLevel(int level) {
-        return 100 + level * 50;
+    private int xpStep() {
+        return switch (profession) {
+            case MINER -> 28;
+            case FARMER -> 25;
+            case BLACKSMITH -> 40;
+            case WARRIOR -> 50;
+        };
+    }
+
+    void convertLegacyXp() {
+        long hundredths = ((long) xp * 100 + farmerXpHundredths) * xpStep() / 50;
+        xp = (int) (hundredths / 100);
+        farmerXpHundredths = profession == Profession.FARMER ? (int) (hundredths % 100) : 0;
+    }
+
+    private int xpToNextLevel(int level) {
+        return (level + 2) * xpStep();
     }
 
     record SkillReset(int totalXp, int keptXp, int level, int xp, int tokens) {}

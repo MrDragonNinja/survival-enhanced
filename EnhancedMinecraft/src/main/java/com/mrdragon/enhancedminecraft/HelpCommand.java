@@ -11,23 +11,77 @@ final class HelpCommand implements TabExecutor {
     private record Entry(String command,String description) {}
     private static final Map<String,List<Entry>> PAGES=new LinkedHashMap<>();
     static {
-        PAGES.put("class",List.of(new Entry("/class","Open character overview or choose a profession."),new Entry("/class select","Choose a profession if you have no character."),new Entry("/class skills","Open your skill tree."),new Entry("/class stats","Show your level, XP, skill points and stat bonuses."),new Entry("/class traits","View character traits."),new Entry("/class combat","Open independent combat skills.")));
-        PAGES.put("farmer",List.of(new Entry("/class skills","Unlock Crops, Rancher and Fisher skills."),new Entry("/recipes","View food, workstation and enchantment book recipes."),new Entry("","Harvest crops, breed or kill adult farm animals, fish, manually smoke food or cook specialty foods for XP.")));
-        PAGES.put("miner",List.of(new Entry("/class skills","Unlock Miner abilities; choosing a branch locks the other two."),new Entry("","Mine natural ores to earn XP. Level cap 25; one token per level-up."),new Entry("","Sneak and right-click with a pickaxe to activate Eye for Ore, Excavate or toggle Guiding Light, depending on your branch."),new Entry("","Active abilities consume saturation and hunger. Eye for Ore and Excavate require at least three drumsticks.")));
-        PAGES.put("blacksmith",List.of(new Entry("/class skills","Unlock equipment crafting and forging skills."),new Entry("Blacksmith Forge","Craft the custom smithing table and right-click it to forge equipment."),new Entry("","Choose Armorsmith, Toolsmith or Weaponsmith. Level cap 15; each branch costs 15 points."),new Entry("","Craft eligible equipment and forge items to earn profession XP.")));
-        PAGES.put("kingdom",List.of(new Entry("/kingdom","Open the kingdom menu, treasury, upgrades and management."),new Entry("/kingdom create","Found a kingdom."),new Entry("/kingdom invite <player>","Invite an online player."),new Entry("/kingdom accept","Accept a kingdom invitation."),new Entry("/kingdom rename <name>","Change the kingdom name."),new Entry("/kingdom tag <tag|clear>","Change or remove the 1-5 character tag."),new Entry("/kingdom role create <name>","Create a role."),new Entry("/kingdom role rename <old> | <new>","Rename a role."),new Entry("/kingdom leave","Leave your kingdom after confirmation."),new Entry("/kingdom disband","Open the disband confirmation (king only)."),new Entry("","Management actions require the appropriate kingdom role or ownership.")));
-        PAGES.put("claims",List.of(new Entry("/kingdom claim","Claim the current chunk, adjacent to existing territory after the first claim."),new Entry("/kingdom unclaim","Release the current chunk without disconnecting territory."),new Entry("/kingdom map","Toggle the territory map."),new Entry("/kingdom map once","Show the territory map once."),new Entry("/kingdom borders","Display nearby claim borders."),new Entry("/kingdom unclaimall","Begin confirmation to abandon all claims (king only)."),new Entry("/kingdom unclaimall confirm","Confirm abandonment within 60 seconds."),new Entry("","Pay treasury upkeep to maintain protection against unauthorized building, TNT, creepers and fire.")));
-        PAGES.put("survival",List.of(new Entry("","Regular food restores 50% of vanilla hunger and saturation, except low-nutrition foods."),new Entry("","Natural plant growth is 50% slower in every biome. Natural healing is slower."),new Entry("","Enchanting tables, Mending and villager trading are disabled."),new Entry("","Use an anvil and matching repair materials to restore equipment. Blacksmiths repair more efficiently."),new Entry("","Dirt paths increase player movement speed by 10% and boost mounted horse speed.")));
-        PAGES.put("admin",List.of(new Entry("/serverstats","Open server statistics (operator only)."),new Entry("/serverstats export","Export statistics as CSV."),new Entry("/class admin tokens <player> <amount>","Grant skill points."),new Entry("/class admin level <player> <level>","Raise profession level."),new Entry("/class admin xp <player> <amount>","Grant profession XP."),new Entry("/class admin test xp <amount>","Preview XP feedback."),new Entry("/class admin test levelup <profession> <level>","Preview level-up feedback."),new Entry("/class admin test sound <tap|chime|layered>","Preview XP sounds."),new Entry("/class admin test levelsound <profession> [level]","Preview a level-up sound."),new Entry("/class admin test animation <profession> <ring|spiral|burst|aura|combined> [level]","Preview an animation."),new Entry("/hellraiser assign|remove|info <player>","Manage the special Hellraiser class."),new Entry("/hellraiser give <player> <ability>","Grant a Hellraiser ability item."),new Entry("/hellraiser passive <player> dark_presence on|off","Toggle Dark Presence.")));
+        PAGES.put("class",List.of(
+            new Entry("/class","Open your character menu; a Character Station also opens it."),
+            new Entry("/class select","Choose Miner, Blacksmith or Farmer at level 0."),
+            new Entry("/class skills","Open profession skills. The starter skill is free at level 0."),
+            new Entry("/class stats","View profession level, XP, skill points and bonuses."),
+            new Entry("/class traits","View or confirm permanent character traits."),
+            new Entry("/class combat","Open the separate combat specialization tree."),
+            new Entry("","Profession skill reset keeps 25% of total XP and has a 24-hour cooldown. Retirement removes the profession and traits, not combat progress.")
+        ));
+        PAGES.put("miner",List.of(
+            new Entry("/class skills","Choose mining, excavation or cave specialization. Level cap: 25."),
+            new Entry("","Earn XP from natural ores; placed ores do not award XP."),
+            new Entry("","Eye for Ore, Excavate and Guiding Light: sneak + right-click a pickaxe; depends on your unlocked branch."),
+            new Entry("","Eye for Ore and Excavate consume food and require at least three drumsticks.")
+        ));
+        PAGES.put("blacksmith",List.of(
+            new Entry("/class skills","Armorsmith, Toolsmith and Weaponsmith each cost 15 points. Level cap: 15."),
+            new Entry("/recipes","View the custom Blacksmith Forge recipe."),
+            new Entry("","Craft and place a Blacksmith Forge, then right-click it. Regular smithing tables are not forges."),
+            new Entry("","Iron equipment unlocks cost one point each; advanced equipment and enchantments require skills."),
+            new Entry("","Earn XP by crafting eligible equipment and forging. Complete all three strikes to earn forge XP. Craftsmanship is scored from 0 to 6."),
+            new Entry("","Material cost rises by 20% per chosen enchantment level and 10% per quality rank, rounded up. A poor result loses enchantment levels and durability."),
+            new Entry("","Higher quality is not guaranteed by unlocking a skill. Single-level enchantments need at least 5/6; maximum multi-level enchantments need 6/6.")
+        ));
+        PAGES.put("farmer",List.of(
+            new Entry("/class skills","Crops, Rancher and Fisher each cost 20 points. Level cap: 20."),
+            new Entry("/recipes","View workstation, specialty food and enchantment book recipes."),
+            new Entry("","Gain XP by harvesting mature crops, breeding and killing adult farm animals, fishing, manually smoking food and preparing specialty foods."),
+            new Entry("","Crops: adjacent harvesting, more yield and pies. Rancher: Looting books, faster animal growth and wagyu. Fisher: Lure and Luck of the Sea books and sushi."),
+            new Entry("","Craft the matching station, select one unlocked effect, and stop the marker on green. Successful food grants 50 base XP; failure returns six bone meal."),
+            new Entry("","Specialty food bypasses the ordinary food nerf. Traits and Academy modify Farmer XP, including fractional rewards.")
+        ));
+        PAGES.put("combat",List.of(
+            new Entry("/class combat","Everyone has separate combat progression. Level cap: 5; 1 point per level."),
+            new Entry("","Kill hostile mobs for XP. Spawner mobs give 30%; passive animals give none. Unlocking a path locks the other two."),
+            new Entry("","The final ability requires the other four skills. Reset keeps 25% combat XP and has a 24-hour cooldown. Profession retirement does not affect combat."),
+            new Entry("/help tank","Tank skills and ability controls."),new Entry("/help archer","Archer skills and ability controls."),new Entry("/help warrior","Warrior skills and ability controls.")
+        ));
+        PAGES.put("tank",List.of(
+            new Entry("Knockback Resistance","30% less knockback."),new Entry("Heavy Armor","Half a heart per armor piece; diamond slows you 5% per piece, iron 2.5%."),
+            new Entry("War Horn","Toggle the soulbound horn in the combat tree. Right-click it to taunt hostile mobs within 25 blocks for 10s. Cooldown: 30s."),
+            new Entry("Crippling Strikes","Axe hits refresh Slowness II on mobs (10s), Slowness I on players (5s)."),
+            new Entry("Ground Pound","Sneak + right-click an axe or mace. Launch and knock back enemies within 6 blocks. Damage: 2 hearts to mobs, 1 to players before reductions. Cooldown: 30s.")
+        ));
+        PAGES.put("archer",List.of(
+            new Entry("Quick Draw","33% shorter bow and crossbow charge time."),new Entry("Leap","Double-tap sneak to leap about 8 blocks up; Slow Falling ends on landing or after 5s. Cooldown: 15s."),
+            new Entry("Light Armor","Each equipped armor piece adds 5% speed and costs half a heart."),
+            new Entry("Targeted Damage","Left-click a bow to arm/disarm. Shoot to mark a target for 10s: +50% damage dealt to and received from that target. Cooldown: 30s."),
+            new Entry("Poison Volley","Sneak + left-click a bow or crossbow. The next shot fires five arrows in a 60-degree fan, with poison clouds on impact. Cooldown: 45s.")
+        ));
+        PAGES.put("warrior",List.of(
+            new Entry("Monster Slayer","50% more weapon damage against mobs."),new Entry("Safe Landing","24% less fall damage; additive with Feather Falling."),new Entry("Unarmored","33% less exhaustion when wearing no armor."),
+            new Entry("Bleeding","Sword hits cause half a heart of damage per second for 5s on mobs or 2s on players. Refreshes rather than stacking."),
+            new Entry("Bloodlust","Sneak + right-click a sword. Heal one-third of actual melee damage dealt to hostile mobs or players for 10s. Cooldown: 45s.")
+        ));
+        PAGES.put("recipes",List.of(new Entry("/recipes","Open the recipe catalog. Click an item to view its recipe."),new Entry("","Character Station opens the character menu; Blacksmith Forge opens forging. Pie Oven, Wagyu Grill and Sushi Station require their respective skills to cook."),new Entry("","Looting, Lure and Luck of the Sea books are made directly from their recipe pages with the required skill and ingredients.")));
+        PAGES.put("kingdom",List.of(new Entry("/kingdom","Open kingdom management, treasury, upgrades, roles and member menus."),new Entry("/kingdom create","Found a kingdom."),new Entry("/kingdom invite <player>","Invite an online player."),new Entry("/kingdom accept","Accept a kingdom invitation."),new Entry("/kingdom rename <name>","Change the kingdom name."),new Entry("/kingdom tag <tag|clear>","Change or remove the 1-5 character tag."),new Entry("/kingdom role create <name>","Create a role."),new Entry("/kingdom role rename <old> | <new>","Rename a role."),new Entry("/kingdom leave","Leave your kingdom after confirmation."),new Entry("/kingdom disband","Open the disband confirmation (king only)."),new Entry("","Management requires the appropriate role or ownership.")));
+        PAGES.put("claims",List.of(new Entry("/kingdom claim","Claim the current chunk; later claims must be adjacent."),new Entry("/kingdom unclaim","Release a chunk without disconnecting territory."),new Entry("/kingdom map","Toggle the territory map."),new Entry("/kingdom map once","Show the map once."),new Entry("/kingdom borders","Display nearby claim borders."),new Entry("/kingdom unclaimall","Begin confirmation to abandon all claims (king only)."),new Entry("/kingdom unclaimall confirm","Confirm within 60 seconds."),new Entry("","Pay upkeep to protect against unauthorized building, TNT, creepers and fire. Containers, doors and livestock are not universally protected.")));
+        PAGES.put("upgrades",List.of(new Entry("/kingdom","Open Kingdom Upgrades or Treasury to contribute resources."),new Entry("Foundry","Smelting speed, fuel savings and extra metal."),new Entry("Granary","Faster crop growth in claimed land."),new Entry("Workshop","More durability per repair material in claimed land."),new Entry("Barracks","More natural healing in claimed land."),new Entry("Infrastructure","Lower upkeep."),new Entry("Harbor","Faster boats in claimed waters."),new Entry("Academy","3% more profession XP per rank for members."),new Entry("Lumber Mill","Chance for extra logs in claimed land.")));
+        PAGES.put("survival",List.of(new Entry("","Ordinary food restores 50% of vanilla hunger and saturation, except low-nutrition foods."),new Entry("","Natural plant growth is 50% slower everywhere; no biome restrictions."),new Entry("","Healing intervals: 1s with saturation, 6s without. Sleeping: 0.5s with saturation, 3s without. Normal hunger requirements still apply."),new Entry("","Enchanting tables, Mending and villager trading are disabled."),new Entry("","Use an anvil and matching repair materials. Blacksmiths repair more efficiently."),new Entry("","Dirt paths increase player speed by 10% and boost mounted horses.")));
+        PAGES.put("admin",List.of(new Entry("/serverstats","Open server statistics."),new Entry("/serverstats export","Export statistics as CSV."),new Entry("/class admin setclass <player> <profession>","Replace profession and grant maximum level with unspent points."),new Entry("/class admin tokens <player> <amount>","Grant profession skill points."),new Entry("/class admin level <player> <level>","Raise profession level within its cap."),new Entry("/class admin xp <player> <amount>","Grant profession XP."),new Entry("/class admin test xp <amount>","Preview XP feedback."),new Entry("/class admin test levelup <profession> <level>","Preview level-up feedback."),new Entry("/class admin test sound <tap|chime|layered>","Preview XP sounds."),new Entry("/class admin test levelsound <profession> [level]","Preview a level-up sound."),new Entry("/class admin test animation <profession> <ring|spiral|burst|aura|combined> [level]","Preview a level-up animation."),new Entry("/combatadmin setlevel <player> <0-5>","Set combat level."),new Entry("/combatadmin addxp <player> <amount>","Grant combat XP."),new Entry("/combatadmin reset <player>","Reset combat only."),new Entry("/combatadmin resetcooldowns <player>","Clear ability cooldowns."),new Entry("/cooktest <1|2|3> [player]","Open a cooking minigame test."),new Entry("/hellraiser assign|remove|info <player>","Manage Hellraiser."),new Entry("/hellraiser give <player> <ability>","Grant soul_reaper, heart_of_the_abyss or shard_of_the_void."),new Entry("/hellraiser passive <player> dark_presence on|off","Toggle Dark Presence.")));
     }
     private Component command(String syntax,String description,boolean run){
         String suggestion=syntax.split(" [<\\[]",2)[0];
         Component text=Component.text(syntax,NamedTextColor.AQUA).hoverEvent(HoverEvent.showText(Component.text(description)));
-        return text.clickEvent(run?ClickEvent.runCommand(syntax):ClickEvent.suggestCommand(suggestion+(syntax.equals(suggestion)?"":" ")));
+        if(!syntax.startsWith("/"))return text;
+        return text.clickEvent(run||syntax.startsWith("/help ")?ClickEvent.runCommand(syntax):ClickEvent.suggestCommand(suggestion+(syntax.equals(suggestion)?"":" ")));
     }
     private void index(CommandSender sender){
         sender.sendMessage(Component.text("EnhancedMinecraft | Help",NamedTextColor.GOLD));
-        sender.sendMessage(Component.text("Start with /class and /kingdom. Select a topic:",NamedTextColor.GRAY));
+        sender.sendMessage(Component.text("Choose a topic below. Click a command to open or copy it into chat.",NamedTextColor.GRAY));
         for(String page:PAGES.keySet())if(!page.equals("admin")||sender.isOp())sender.sendMessage(command("/help "+page,"Open "+page+" help",true));
     }
     public boolean onCommand(CommandSender sender,Command command,String label,String[] args){

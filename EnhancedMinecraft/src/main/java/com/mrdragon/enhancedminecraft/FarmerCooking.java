@@ -35,9 +35,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
     private record SmokeInput(UUID owner, Material material, int count) {}
     static int spentPoints(PlayerProfile p){return TREE.values().stream().mapToInt(s->s.spentAtRank(p.getSkillLevel(s.id))).sum();}
     static void migrateSkills(PlayerProfile p){
-        if(spentPoints(p)<=p.maxLevel())return;
-        for(Skill s:TREE.values())p.skills.remove(s.id);
-        p.skillToken=p.level;
+        SkillMigration.fit(p,TREE.values());
     }
     private final java.util.function.Consumer<Player> back;
     private static final long SLOT_NS = 500_000_000L;
@@ -116,7 +114,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
             String title=switch(type){case "tree" -> "Farmer Skill Tree";case "recipes" -> "Custom Recipes";case "stationRecipe" -> "Character Station Recipe";case "oven" -> dish.station;default -> "Recipe";};
             for(Dish d:Dish.values())if(type.equals(d.foodRecipe()))title=d.food+" Recipe";else if(type.equals(d.blockRecipe()))title=d.station+" Recipe";
             for(BookType book:BookType.values())if(type.equals(book.recipe()))title=book.label+" Books";
-            inv=Bukkit.createInventory(this,type.equals("tree")?54:36,Component.text(title));
+            inv=Bukkit.createInventory(this,type.equals("tree")?54:type.equals("recipes")?45:36,Component.text(title));
         }
         @Override public Inventory getInventory(){return inv;}
     }
@@ -194,12 +192,12 @@ final class FarmerCooking implements Listener, CommandExecutor {
     void recipes(Player p){Menu m=new Menu(p,"recipes",null);frame(m);
         int[] blocks={10,13,16};int[] foods={19,22,25};int i=0;
         for(Dish d:Dish.values()){m.inv.setItem(blocks[i],ovenItem(d));m.inv.setItem(foods[i],item(d.icon,d.food,"Click to view ingredients"));i++;}
-        m.inv.setItem(4,stationItem());
-        m.inv.setItem(7,plugin.forgeStation.item());
-        m.inv.setItem(11,item(Material.ENCHANTED_BOOK,"Looting Books","Click to view recipes"));
-        m.inv.setItem(14,item(Material.ENCHANTED_BOOK,"Lure Books","Click to view recipes"));
-        m.inv.setItem(15,item(Material.ENCHANTED_BOOK,"Luck of the Sea Books","Click to view recipes"));
-        m.inv.setItem(31,item(Material.ARROW,"Back"));open(m);
+        m.inv.setItem(2,stationItem());
+        m.inv.setItem(6,plugin.forgeStation.item());
+        m.inv.setItem(28,item(Material.ENCHANTED_BOOK,"Looting Books","Click to view recipes"));
+        m.inv.setItem(31,item(Material.ENCHANTED_BOOK,"Lure Books","Click to view recipes"));
+        m.inv.setItem(34,item(Material.ENCHANTED_BOOK,"Luck of the Sea Books","Click to view recipes"));
+        m.inv.setItem(40,item(Material.ARROW,"Back"));open(m);
     }
     private String materialName(Material m){String name=m.name().toLowerCase(Locale.ROOT).replace('_',' ');return Character.toUpperCase(name.charAt(0))+name.substring(1);}
     private ItemStack ingredient(Material m,int amount){ItemStack stack=item(m,amount+" x "+materialName(m));stack.setAmount(Math.min(amount,stack.getMaxStackSize()));return stack;}
@@ -225,7 +223,8 @@ final class FarmerCooking implements Listener, CommandExecutor {
         m.inv.setItem(4,item(d.icon,d.food,"Choose one effect below","Hunger: "+d.hunger+" / Saturation: "+d.saturation));
         for(int i=0;i<4;i++){int r=i==0?1:rank(m.player,d.effects[i-1]);m.inv.setItem(EFFECT_SLOTS[i],item(r==0?Material.BARRIER:m.effect==i?Material.LIME_DYE:i==0?Material.PAPER:Material.POTION,d.effectName(i)+(m.effect==i?" (selected)":""),r==0?"Locked":i==0?"No potion effect":effectDetail(d,i,r)));}
         showIngredients(m,d.ingredients,new int[]{19,21,23,25});
-        m.inv.setItem(31,item(Material.LIME_WOOL,"Start Cooking","Consumes ingredients when clicked"));m.inv.setItem(35,item(Material.BOOK,"View recipe"));
+        boolean enough=d.ingredients.entrySet().stream().allMatch(e->Arrays.stream(m.player.getInventory().getStorageContents()).filter(s->s!=null&&s.isSimilar(new ItemStack(e.getKey()))).mapToInt(ItemStack::getAmount).sum()>=e.getValue());
+        m.inv.setItem(31,item(enough?Material.LIME_WOOL:Material.RED_WOOL,"Start Cooking",enough?"Ingredients ready":"Missing ingredients","Consumes ingredients when clicked"));m.inv.setItem(35,item(Material.BOOK,"View recipe"));
     }
     private ItemStack cooked(Dish d,int effect,int seconds,int amplifier){
         ItemStack i=item(d.icon,effect==0?d.food:d.effectName(effect)+" "+d.food,"Hunger: "+d.hunger+" / Saturation: "+d.saturation,effect==0?"No potion effect":d.effectName(effect)+" "+roman(amplifier+1)+": "+seconds+" seconds");
@@ -249,7 +248,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
         int slot=e.getRawSlot();
         if(m.type.equals("tree")){PlayerProfile f=profile(m.player);if(f==null)return;if(slot==45){later(m,()->back.accept(m.player));return;}if(slot==53){later(m,()->recipes(m.player));return;}
             Skill s=slot==49?START:TREE.get(slot);if(s!=null){if(spentPoints(f)+s.costForRank(rank(m.player,s)+1)<=f.maxLevel()&&f.upgradeSkill(s)){for(Dish d:Dish.values())if(s==d.unlock)m.player.discoverRecipe(recipeKey(d));plugin.savePlayerData();drawTree(m);}else m.player.sendMessage("Skill locked, maxed, or not enough skill points.");}return;}
-        if(m.type.equals("recipes")){String type=switch(slot){case 4->"stationRecipe";case 7->"forgeRecipe";case 10->Dish.PIE.blockRecipe();case 13->Dish.WAGYU.blockRecipe();case 16->Dish.SUSHI.blockRecipe();case 19->Dish.PIE.foodRecipe();case 22->Dish.WAGYU.foodRecipe();case 25->Dish.SUSHI.foodRecipe();case 11->BookType.LOOT.recipe();case 14->BookType.FISH_LURE.recipe();case 15->BookType.SEA_LUCK.recipe();default->null;};if(type!=null)later(m,()->recipe(m.player,type));else if(slot==31)later(m,()->plugin.openCharacterMenu(m.player));return;}
+        if(m.type.equals("recipes")){String type=switch(slot){case 2->"stationRecipe";case 6->"forgeRecipe";case 10->Dish.PIE.blockRecipe();case 13->Dish.WAGYU.blockRecipe();case 16->Dish.SUSHI.blockRecipe();case 19->Dish.PIE.foodRecipe();case 22->Dish.WAGYU.foodRecipe();case 25->Dish.SUSHI.foodRecipe();case 28->BookType.LOOT.recipe();case 31->BookType.FISH_LURE.recipe();case 34->BookType.SEA_LUCK.recipe();default->null;};if(type!=null)later(m,()->recipe(m.player,type));else if(slot==40)later(m,()->plugin.openCharacterMenu(m.player));return;}
         if(m.type.endsWith("Recipe")){if(slot==31){later(m,()->recipes(m.player));return;}for(BookType b:BookType.values())if(m.type.equals(b.recipe())&&(slot==10||slot==13||slot==16)){craftBook(m.player,b,(slot-10)/3+1);return;}return;}
         if(m.running){if(slot==31){int marker=(int)((System.nanoTime()-m.start)/SLOT_NS);boolean pass=available(m)&&marker==m.target;finish(m,pass,pass?"Perfect cook":marker<m.target?"Undercooked":"Overcooked");}return;}
         if(m.finished){if(slot==31&&available(m))ready(m);return;}if(!available(m))return;
@@ -289,7 +288,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void cropDrops(BlockDropItemEvent e){if(!CROPS.contains(e.getBlockState().getType())||!(e.getBlockState().getBlockData() instanceof Ageable a)||a.getAge()!=a.getMaximumAge()||e.getPlayer().getGameMode()!=GameMode.SURVIVAL)return;int r=rank(e.getPlayer(),YIELD);if(r==0||ThreadLocalRandom.current().nextDouble()>=r*.1)return;for(Item entity:e.getItems()){ItemStack stack=entity.getItemStack();int total=stack.getAmount()*2;stack.setAmount(Math.min(total,stack.getMaxStackSize()));entity.setItemStack(stack);if(total>stack.getAmount()){ItemStack extra=stack.clone();extra.setAmount(total-stack.getAmount());entity.getWorld().dropItemNaturally(entity.getLocation(),extra);}}}
     private void xp(Player p,double base,Skill bonus){
         PlayerProfile f=profile(p);if(f==null||p.getGameMode()!=GameMode.SURVIVAL||f.level>=f.maxLevel())return;
-        int units=(int)Math.round(base*(bonus!=null&&rank(p,bonus)>0?110:100))+f.farmerXpHundredths;
+        int units=(int)Math.round(base*(bonus!=null&&rank(p,bonus)>0?110:100)*plugin.professionXpMultiplier(p))+f.farmerXpHundredths;
         f.farmerXpHundredths=units%100;
         plugin.awardProfessionXP(p,f,units/100);
     }

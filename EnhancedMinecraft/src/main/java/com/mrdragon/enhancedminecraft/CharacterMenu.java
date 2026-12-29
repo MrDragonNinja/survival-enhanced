@@ -21,8 +21,8 @@ import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 public final class CharacterMenu implements Listener {
-    private static final int HEAD = 13, SMITH_HEAD = 12, FORGE = 14, RETIRE = 29, STATS = 31, SKILLS = 33, TRAITS = 40, BACK = 49;
-    private static final int RESET = 42, RESET_CANCEL = 11, RESET_SUMMARY = 13, RESET_CONFIRM = 15;
+    private static final int HEAD = 13, SMITH_HEAD = 12, FORGE = 14, RETIRE = 49, STATS = 29, SKILLS = 31, TRAITS = 33, BACK = 49;
+    private static final int RESET = 40, RESET_CANCEL = 11, RESET_SUMMARY = 13, RESET_CONFIRM = 15;
     private static final long WAIT = TimeUnit.SECONDS.toNanos(5), EXPIRE = TimeUnit.SECONDS.toNanos(20);
     private final EnhancedMinecraft plugin;
     private final StatManager stats;
@@ -46,6 +46,7 @@ public final class CharacterMenu implements Listener {
         }
         CharacterMenuHolder holder = new CharacterMenuHolder(player.getUniqueId(), profile, details);
         render(player, holder);
+        MenuStyle.border(holder.getInventory(),Material.GRAY_STAINED_GLASS_PANE);
         player.openInventory(holder.getInventory());
     }
 
@@ -56,6 +57,7 @@ public final class CharacterMenu implements Listener {
         ItemMeta meta = item.getItemMeta();
         meta.displayName(text(name));
         meta.lore(java.util.Arrays.stream(lore).map(this::text).toList());
+        meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());
         item.setItemMeta(meta);
         return item;
     }
@@ -65,6 +67,7 @@ public final class CharacterMenu implements Listener {
         if (profile == null || plugin.isHellraiser(player.getUniqueId())) return;
         CharacterMenuHolder holder = new CharacterMenuHolder(player.getUniqueId(), profile, false, true);
         renderSkillReset(holder);
+        MenuStyle.border(holder.getInventory(),Material.GRAY_STAINED_GLASS_PANE);
         player.openInventory(holder.getInventory());
     }
 
@@ -124,6 +127,7 @@ public final class CharacterMenu implements Listener {
             for(String line:bonuses) lore.add(text(line));
         }
         meta.lore(lore);
+        meta.addItemFlags(org.bukkit.inventory.ItemFlag.values());
         item.setItemMeta(meta);
         return item;
     }
@@ -159,12 +163,12 @@ public final class CharacterMenu implements Listener {
         if (holder.confirmationStart != -1 && elapsed(holder) >= EXPIRE) holder.confirmationStart = -1;
         ItemStack button;
         if (holder.confirmationStart == -1) {
-            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, levels, XP, skill points, skills and traits.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
+            button = item(Material.BARRIER, "<red>Retire Character", "<gray>Deletes your profession, XP, skills and traits.", "<green>Combat progress is kept.", "<red>This cannot be undone!", "<yellow>Click to begin confirmation.");
         } else if (elapsed(holder) < WAIT) {
             long seconds = (WAIT - elapsed(holder) + 999_999_999L) / 1_000_000_000L;
             button = item(Material.BARRIER, "<red>Retire Character", "<red>This cannot be undone!", "<yellow>Confirm in " + Math.max(1, seconds) + " seconds...");
         } else {
-            button = item(Material.BARRIER, "<red>Confirm Retirement", "<red>All character progression will be lost.", "<yellow>Click again to confirm.");
+            button = item(Material.BARRIER, "<red>Confirm Retirement", "<red>All profession progression will be lost.", "<yellow>Click again to confirm.");
         }
         holder.getInventory().setItem(RETIRE, button);
     }

@@ -96,9 +96,6 @@ final class KingdomStorage {
             for (KingdomClaim claim : kingdom.getClaims()) claims.add(Map.of("world",claim.getWorld(),"x",claim.getX(),"z",claim.getZ()));
             section.set("claims",claims);
         }
-        Files.createDirectories(file.toPath().getParent());
-        File temp = new File(file.getParentFile(), "kingdoms.yml.tmp");
-        yaml.save(temp);
-        Files.move(temp.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE);
+        SafeYaml.save(yaml,file);
     }
 }

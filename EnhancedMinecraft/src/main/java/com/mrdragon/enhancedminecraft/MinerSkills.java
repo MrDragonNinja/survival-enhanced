@@ -58,13 +58,20 @@ public final class MinerSkills {
         return true;
     }
 
+    private static int branchCost(PlayerProfile profile, Skill root) {
+        List<Skill> branch = root == DOUBLE_ORE ? RED : root == TOOL_DURABILITY ? GOLD : GREEN;
+        return branch.stream().mapToInt(s->s.spentAtRank(profile.getSkillLevel(s.id))).sum();
+    }
+
     public static int refundConflictingSpecializations(PlayerProfile profile) {
-        long selected = SPECIALIZATIONS.stream().filter(skill -> branchSelected(profile, skill)).count();
-        if (selected <= 1) return 0;
+        List<Skill> selected = SPECIALIZATIONS.stream().filter(skill -> branchSelected(profile, skill)).toList();
+        if (selected.size() <= 1) return 0;
+        Skill keep = selected.stream().max(java.util.Comparator.comparingInt(root -> branchCost(profile, root))).orElseThrow();
+        List<Skill> retained = keep == DOUBLE_ORE ? RED : keep == TOOL_DURABILITY ? GOLD : GREEN;
         int refund = 0;
         for (Skill skill : ALL) {
-            if (!RED.contains(skill) && !GOLD.contains(skill) && !GREEN.contains(skill)) continue;
-            refund += skill.cost * Math.min(skill.maxLevel, profile.getSkillLevel(skill.id));
+            if ((!RED.contains(skill) && !GOLD.contains(skill) && !GREEN.contains(skill)) || retained.contains(skill)) continue;
+            refund += skill.spentAtRank(profile.getSkillLevel(skill.id));
             profile.skills.remove(skill.id);
         }
         return refund;

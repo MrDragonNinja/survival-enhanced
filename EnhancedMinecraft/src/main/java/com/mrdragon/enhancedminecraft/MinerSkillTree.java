@@ -89,6 +89,9 @@ public class MinerSkillTree implements Listener {
     }
 
     private void refreshItems(Inventory inventory, PlayerProfile profile) {
+        for(int slot:new int[]{9,11,18,20,27,29,36,38}) MenuStyle.empty(inventory,slot,Material.RED_STAINED_GLASS_PANE);
+        for(int slot:new int[]{12,14,21,23,30,32}) MenuStyle.empty(inventory,slot,Material.ORANGE_STAINED_GLASS_PANE);
+        for(int slot:new int[]{15,17,24,26,33,35,42,44}) MenuStyle.empty(inventory,slot,Material.LIME_STAINED_GLASS_PANE);
         SLOTS.forEach((slot, node) -> inventory.setItem(slot, createSkillItem(node, profile)));
     }
 

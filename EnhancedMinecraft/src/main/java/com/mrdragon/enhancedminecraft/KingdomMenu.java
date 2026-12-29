@@ -22,6 +22,7 @@ import org.bukkit.event.player.PlayerQuitEvent;
 import org.bukkit.inventory.Inventory;
 import org.bukkit.inventory.InventoryHolder;
 import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.ItemFlag;
 import org.bukkit.inventory.meta.ItemMeta;
 import org.bukkit.inventory.meta.SkullMeta;
 import java.util.*;
@@ -80,6 +81,7 @@ public final class KingdomMenu implements Listener {
         Kingdom invite=invites.get(p.getUniqueId());
         if(invite!=null&&manager.getKingdoms().contains(invite))h.inventory.setItem(15,item(Material.EMERALD,"Accept invitation",invite.getName()));
         else h.inventory.setItem(15,item(Material.PAPER,"No pending invitations"));
+        MenuStyle.border(h.inventory,Material.GRAY_STAINED_GLASS_PANE);
         p.openInventory(h.inventory);
     }
     private static final class Holder implements InventoryHolder {
@@ -100,7 +102,7 @@ public final class KingdomMenu implements Listener {
             this.page = page;
             this.number = number;
             this.projectRank = page == Page.PROJECT ? kingdom.upgradeRank(KingdomUpgrade.values()[number]) : -1;
-            int size = page == Page.INVITE || page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE || page == Page.ACTIVITY || page == Page.COLORS ? 54 : 27;
+            int size = page == Page.INVITE || page == Page.MEMBERS || page == Page.TERRITORY_MAP || page == Page.ROLES || page == Page.ASSIGN || page == Page.EDIT_ROLE || page == Page.ACTIVITY || page == Page.COLORS ? 54 : page == Page.TREASURY ? 36 : 27;
             inventory = Bukkit.createInventory(this, size, Component.text(page == Page.MAIN ? kingdom.getName() : "Kingdom " + page.name().toLowerCase(Locale.ROOT).replace('_', ' '), kingdom.textColor()));
         }
         public Inventory getInventory() { return inventory; }
@@ -139,7 +141,8 @@ public final class KingdomMenu implements Listener {
         ItemStack item = new ItemStack(material);
         ItemMeta meta = item.getItemMeta();
         meta.displayName(Component.text(name, NamedTextColor.GOLD).decoration(TextDecoration.ITALIC,false));
-        meta.lore(Arrays.stream(lore).map(line -> Component.text(line,NamedTextColor.GRAY).decoration(TextDecoration.ITALIC,false)).toList());
+        meta.lore(Arrays.stream(lore).map(MenuStyle::detail).toList());
+        meta.addItemFlags(ItemFlag.values());
         item.setItemMeta(meta);
         return item;
     }
@@ -179,7 +182,7 @@ public final class KingdomMenu implements Listener {
                 KingdomUpgrade[] upgrades=KingdomUpgrade.values();
                 for(int i=0;i<upgrades.length;i++) {
                     KingdomUpgrade u=upgrades[i]; int rank=kingdom.upgradeRank(u);
-                    inv.setItem(9+i,item(u.icon,u.label,"Rank: "+rank+"/"+u.max,"Current: "+u.description(plugin,rank),rank==u.max?"Maxed":"Next: "+u.description(plugin,rank+1),"Click to view contributions"));
+                    inv.setItem(new int[]{1,3,5,7,10,12,14,16}[i],item(u.icon,u.label,"Rank: "+rank+"/"+u.max,"Current: "+u.description(plugin,rank),rank==u.max?"Maxed":"Next: "+u.description(plugin,rank+1),"Click to view contributions"));
                 }
                 inv.setItem(22,item(Material.ARROW,"Back"));
             }
@@ -275,7 +278,7 @@ public final class KingdomMenu implements Listener {
                     inv.setItem(18+col,item(can(player,kingdom,KingdomPermission.WITHDRAW_RESOURCES)?Material.RED_CONCRETE:Material.BARRIER,"Withdraw "+KingdomUpkeep.NAMES[i],"Left: 1 | Right: 64 | Shift-left: all that fits"));
                 }
                 inv.setItem(0,item(Material.CLOCK,"Upkeep",plugin.kingdomUpkeep.status(kingdom),"Next payment: "+plugin.kingdomUpkeep.next(kingdom),plugin.kingdomUpkeep.coverage(kingdom)));
-                inv.setItem(26,item(Material.ARROW,"Back"));
+                inv.setItem(31,item(Material.ARROW,"Back"));
             }
             case ROLES -> {
                 List<String> roles = new ArrayList<>(kingdom.roleNames());
@@ -291,6 +294,7 @@ public final class KingdomMenu implements Listener {
             }
             default -> { return; }
         }
+        if(holder.page==Page.MAIN||holder.page==Page.PROJECT||holder.page==Page.UPGRADES||holder.page==Page.MANAGEMENT||holder.page==Page.TREASURY) MenuStyle.border(inv,Material.GRAY_STAINED_GLASS_PANE);
         player.openInventory(inv);
     }
     private String contribute(Player p,Kingdom k,KingdomUpgrade u,int resource,int limit) {
@@ -361,7 +365,7 @@ public final class KingdomMenu implements Listener {
                 }
                 case UPGRADES -> {
                     if(slot==22)open(player);
-                    else if(slot>=9 && slot<9+KingdomUpgrade.values().length)open(player,Page.PROJECT,slot-9);
+                    else {int[] slots={1,3,5,7,10,12,14,16};for(int i=0;i<slots.length;i++)if(slot==slots[i])open(player,Page.PROJECT,i);}
                 }
                 case PROJECT -> {
                     if(slot==22)open(player,Page.UPGRADES,0);
@@ -428,7 +432,7 @@ public final class KingdomMenu implements Listener {
                     else if(king && slot==26) confirmMenu(player,holder.kingdom,"disband",null,null);
                 }
                 case TREASURY -> {
-                    if(slot==26) open(player);
+                    if(slot==31) open(player);
                     else if(slot==0) open(player,Page.TREASURY,0);
                     else if(slot==11||slot==13||slot==15||slot==20||slot==22||slot==24) {
                         boolean deposit=slot<18;
