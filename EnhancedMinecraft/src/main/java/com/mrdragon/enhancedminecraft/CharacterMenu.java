@@ -146,6 +146,7 @@ public final class CharacterMenu implements Listener {
             }
             inv.setItem(BACK, item(Material.ARROW, "<yellow>Back"));
         } else {
+            inv.setItem(42,item(Material.COMPARATOR,"<gold>Settings","<gray>Sound and notification preferences"));
             inv.setItem(STATS, item(Material.BOOK, "<gold>Statistics", "<gray>View your character stats.", "<green>Click to open!"));
             inv.setItem(SKILLS, item(Material.OAK_SAPLING, "<gold>Skill Tree", "<gray>Available points: <white>" + holder.profile.skillToken, "<green>Click to open!"));
             inv.setItem(TRAITS, item(Material.NAME_TAG, "<gold>Character Traits", "<gray>" + (holder.profile.traitsConfirmed ? "View permanent traits" : "Choose your permanent traits"), "<green>Click to open!"));
@@ -213,7 +214,9 @@ public final class CharacterMenu implements Listener {
             if (slot == BACK) navigate(player, holder, () -> open(player));
             return;
         }
-        if (slot == 22) {
+        if (slot == 42) {
+            navigate(player,holder,()->plugin.settings.open(player));
+        } else if (slot == 22) {
             navigate(player, holder, () -> plugin.combat.open(player));
         } else if (slot == STATS) {
             navigate(player, holder, () -> open(player, true));

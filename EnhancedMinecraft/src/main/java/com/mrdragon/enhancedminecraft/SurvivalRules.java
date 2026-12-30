@@ -27,9 +27,15 @@ final class SurvivalRules implements Listener {
                 if(!config.isSet(key)||Math.abs(config.getDouble(key)-0.6)<0.000001)config.set(key,0.5);
             config.set("survival.food.half-food-migrated",true);
         }
-        config.addDefault("survival.food.hunger-multiplier",0.5);
-        config.addDefault("survival.food.saturation-multiplier",0.5);
-        config.addDefault("survival.food.exempt-at-or-below",2);
+        if(!config.getBoolean("survival.food.second-nerf",false)){
+            config.set("survival.food.hunger-multiplier",0.35);
+            config.set("survival.food.saturation-multiplier",0.25);
+            config.set("survival.food.exempt-at-or-below",0);
+            config.set("survival.food.second-nerf",true);
+        }
+        config.addDefault("survival.food.hunger-multiplier",0.35);
+        config.addDefault("survival.food.saturation-multiplier",0.25);
+        config.addDefault("survival.food.exempt-at-or-below",0);
         config.addDefault("survival.disable-mending",true);
         config.addDefault("survival.disable-enchanting-table",true);
         config.addDefault("survival.disable-npc-trading",true);
@@ -57,15 +63,15 @@ final class SurvivalRules implements Listener {
         var food=e.getItem().getData(DataComponentTypes.FOOD);if(food==null)return;
         int before=p.getFoodLevel(); float saturation=p.getSaturation();
         boolean specialty = e.getItem().hasItemMeta() && e.getItem().getItemMeta().getPersistentDataContainer().has(new NamespacedKey(plugin,"specialty_food"),org.bukkit.persistence.PersistentDataType.BYTE);
-        boolean exempt = specialty || food.nutrition() <= plugin.getConfig().getInt("survival.food.exempt-at-or-below",2);
+        boolean exempt = specialty || food.nutrition() <= plugin.getConfig().getInt("survival.food.exempt-at-or-below",0);
         int normalRestoration = exempt ? food.nutrition()
-                : Math.max(1, (int) Math.round(food.nutrition() * factor("survival.food.hunger-multiplier", 0.5)));
+                : Math.max(1, (int) Math.round(food.nutrition() * factor("survival.food.hunger-multiplier", 0.35)));
         int restored = traitEffects.foodRestored(p, e.getItem(), normalRestoration);
         if (exempt && restored == normalRestoration) return;
         e.setFoodLevel(Math.min(e.getFoodLevel(),before+restored));
         if (exempt) return;
         float vanillaSaturation=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation());
-        float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.5));
+        float adjusted=Math.min(Math.min(20,e.getFoodLevel()),saturation+food.saturation()*(float)factor("survival.food.saturation-multiplier",0.25));
         float difference=Math.max(0,vanillaSaturation-adjusted);
         if(difference>0)Bukkit.getScheduler().runTask(plugin,()->{if(!p.isOnline()||p.isDead())return;p.setSaturation(Math.max(0,p.getSaturation()-difference));p.sendHealthUpdate();});
     }
@@ -131,7 +137,19 @@ final class SurvivalRules implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST) public void craft(PrepareItemCraftEvent e){if(blockedRecipe(e.getRecipe())){e.getInventory().setResult(null);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.isRepair())e.getInventory().setResult(null);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
+    private final NamespacedKey fastFoodKey(){return new NamespacedKey(plugin,"fast_food");}
+    private void speedFood(Player p){
+        for(int i=0;i<p.getInventory().getSize();i++){
+            ItemStack item=p.getInventory().getItem(i);if(item==null||item.getType().isAir()||item.getData(DataComponentTypes.FOOD)==null)continue;
+            var meta=item.getItemMeta();var tags=meta.getPersistentDataContainer();
+            if(tags.has(fastFoodKey(),org.bukkit.persistence.PersistentDataType.BYTE)||tags.has(new NamespacedKey(plugin,"specialty_food"),org.bukkit.persistence.PersistentDataType.BYTE))continue;
+            var consumable=item.getData(DataComponentTypes.CONSUMABLE);if(consumable==null)continue;
+            tags.set(fastFoodKey(),org.bukkit.persistence.PersistentDataType.BYTE,(byte)1);item.setItemMeta(meta);
+            item.setData(DataComponentTypes.CONSUMABLE,consumable.toBuilder().consumeSeconds(consumable.consumeSeconds()*0.5f).build());p.getInventory().setItem(i,item);
+        }
+    }
     void tick(){for(Player p:Bukkit.getOnlinePlayers()){
+        speedFood(p);
         if(disableMending())sanitize(p.getInventory());
         if(plugin.getConfig().getBoolean("survival.slow-natural-regeneration",true)&&!plugin.isHellraiser(p.getUniqueId())){p.setSaturatedRegenRate(p.isSleeping()?10:20);p.setUnsaturatedRegenRate(p.isSleeping()?60:120);}
     }}

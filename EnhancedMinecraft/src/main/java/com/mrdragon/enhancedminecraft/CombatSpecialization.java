@@ -31,7 +31,6 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private final Map<UUID, Progress> data = new HashMap<>();
     private final Map<UUID, Long> sneak = new HashMap<>();
     private final Map<UUID, Bleed> bleeds = new HashMap<>();
-    private final Map<UUID, Taunt> taunts = new HashMap<>();
     private final Set<UUID> indirect = new HashSet<>();
     private long ticks;
     private final Map<UUID, Long> leaps = new HashMap<>();
@@ -45,7 +44,7 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private static final String[] PATHS = {"Tank","Archer","Warrior"};
     private static final String[][] NAMES = {{"Knockback Resistance","Heavy Armor","War Horn","Crippling Strikes","Ground Pound"},{"Quick Draw","Launch","Light Armor","Targeted Damage","Poison Volley"},{"Monster Slayer","Safe Landing","Unarmored","Bleeding","Bloodlust"}};
     private static final String[][][] DETAILS = {
-        {{"+30% knockback resistance"},{"+0.5 hearts per armor piece","Diamond: -5% speed per piece","Iron: -2.5% speed per piece"},{"Taunts hostile mobs","Radius: 25 blocks","Duration: 10s","Cooldown: 30s"},{"Axe hits slow enemies","Mobs: Slowness II (10s)","Players: Slowness I (5s)","Hits refresh the effect"},{"Launch and knock back enemies","Mob damage: 2 hearts","Player damage: 1 heart","Radius: 6 blocks | Cooldown: 30s","Sneak + right-click axe or mace"}},
+        {{"+30% knockback resistance"},{"+1 heart per armor piece","Diamond: -5% speed per piece","Iron: -2.5% speed per piece"},{"Buffs you and nearby kingdom members","Speed I: 15s | Resistance I: 10s","Radius: 15 blocks | Cooldown: 45s","Right-click War Horn"},{"Axe hits slow enemies","Mobs: Slowness II (10s)","Players: Slowness I (5s)","Hits refresh the effect"},{"Launch and knock back enemies","Mob damage: 2 hearts","Player damage: 1 heart","Radius: 8 blocks | Cooldown: 20s","Sneak + right-click axe or mace"}},
         {{"33% shorter bow and crossbow draw"},{"Launch yourself about 8 blocks up","Slow Falling: up to 5s; ends on landing","Cooldown: 15s","Double-tap sneak"},{"Per equipped armor piece:","+5% speed","-0.5 hearts"},{"+50% damage dealt to marked target","+50% damage taken from that target","Duration: 10s | Cooldown: 30s","Left-click bow to toggle, then shoot"},{"Fire five poison cloud arrows","Spread: 60 degrees","Cooldown: 45s","Sneak + left-click bow or crossbow"}},
         {{"+50% weapon damage against mobs"},{"24% less fall damage","Additive with Feather Falling"},{"33% less exhaustion without armor"},{"Sword hits cause bleeding","0.5 hearts per second","Mobs: 5s | Players: 2s","Refreshes; does not stack"},{"+33.3% life steal from melee damage","Hostile mobs and players only","Duration: 10s | Cooldown: 45s","Sneak + right-click sword"}}
     };
@@ -60,7 +59,6 @@ final class CombatSpecialization implements Listener, TabExecutor {
         boolean has(int p,int i){return path==p&&(mask&(1<<i))!=0;}
     }
     private record Bleed(UUID owner,long end,long next){}
-    private record Taunt(UUID owner,long end){}
     private static final class Menu implements InventoryHolder {
         final UUID owner; final Inventory inv; final boolean reset;
         Menu(Player p,boolean reset){owner=p.getUniqueId();this.reset=reset;inv=Bukkit.createInventory(this,54,Component.text(reset?"Reset Combat Specialization":"Combat Specialization"));}
@@ -122,13 +120,13 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private String xpText(int tenths){return tenths%10==0?Integer.toString(tenths/10):String.format(Locale.ROOT,"%.1f",tenths/10.0);}
     private void levelFeedback(Player p,int old,int level){
         p.getWorld().spawnParticle(Particle.DUST,p.getLocation().add(0,1,0),65,.5,.7,.5,0,new Particle.DustOptions(Color.fromRGB(150,0,0),1.3f));
-        p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.8f,.85f);
+        if(plugin.settings.enabled(p,"level"))p.playSound(p.getLocation(),Sound.ENTITY_PLAYER_LEVELUP,.8f,.85f);
         p.sendMessage(line("Combat level "+level+"! +"+(level-old)+" skill point(s).",NamedTextColor.RED));
     }
     private void gain(Player p,int amount){
         Progress d=progress(p);int old=d.level(),before=d.xp;d.xp=(int)Math.min(XP[5],(long)d.xp+Math.max(0,amount));int earned=d.xp-before;if(earned==0)return;
-        int level=d.level();p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_HARP,.45f,1.0f);
-        Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline())p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_CHIME,.3f,1.26f);},2L);
+        int level=d.level();if(plugin.settings.enabled(p,"combat"))p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_HARP,.45f,1.0f);
+        Bukkit.getScheduler().runTaskLater(plugin,()->{if(p.isOnline()&&plugin.settings.enabled(p,"combat"))p.playSound(p.getLocation(),Sound.BLOCK_NOTE_BLOCK_CHIME,.3f,1.26f);},2L);
         UUID id=p.getUniqueId();xpNoticeAmount.put(id,(showingXp(p)?xpNoticeAmount.getOrDefault(id,0):0)+earned);xpNoticeUntil.put(id,ticks+80);displayXp(p);
         if(level>old){levelFeedback(p,old,level);save();}refreshOpen(p);
     }
@@ -141,7 +139,7 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private void refreshOpen(Player p){if(p.getOpenInventory().getTopInventory().getHolder() instanceof Menu m&&!m.reset)render(p,m);}
     private void clearSkills(Player p,Progress d){
         d.path=-1;d.mask=0;d.hornOn=false;d.markArmed=false;d.volleyArmed=false;d.target=null;d.markEnd=0;d.bloodlustEnd=0;Arrays.fill(d.cd,0);
-        UUID id=p.getUniqueId();xpNoticeUntil.remove(id);xpNoticeAmount.remove(id);sneak.remove(id);endLeap(p);bleeds.entrySet().removeIf(e->e.getValue().owner.equals(id));taunts.entrySet().removeIf(e->e.getValue().owner.equals(id));syncHorn(p);attributes(p);
+        UUID id=p.getUniqueId();xpNoticeUntil.remove(id);xpNoticeAmount.remove(id);sneak.remove(id);endLeap(p);bleeds.entrySet().removeIf(e->e.getValue().owner.equals(id));syncHorn(p);attributes(p);
     }
     @Override public boolean onCommand(CommandSender sender,Command command,String label,String[] args){
         if(!sender.isOp()){sender.sendMessage("You do not have permission.");return true;}
@@ -190,8 +188,8 @@ final class CombatSpecialization implements Listener, TabExecutor {
         Location l=p.getLocation();sound(l,"entity.generic.explode",.9f,.65f);sound(l,"block.anvil.land",.85f,.65f);
         var block=l.clone().subtract(0,.2,0).getBlock().getBlockData();
         l.getWorld().spawnParticle(Particle.BLOCK,l.clone().add(0,.2,0),75,1.3,.25,1.3,.15,block);
-        for(int i=1;i<=6;i++){final int radius=i;Bukkit.getScheduler().runTaskLater(plugin,()->ring(l,radius,Particle.CLOUD),i*2L);}
-        for(Entity entity:p.getNearbyEntities(6,6,6))if(entity instanceof LivingEntity target&&target.getLocation().distanceSquared(l)<=36){
+        for(int i=1;i<=8;i++){final int radius=i;Bukkit.getScheduler().runTaskLater(plugin,()->ring(l,radius,Particle.CLOUD),i*2L);}
+        for(Entity entity:p.getNearbyEntities(8,8,8))if(entity instanceof LivingEntity target&&target.getLocation().distanceSquared(l)<=64){
             if(!(target instanceof Mob)&&!(target instanceof Player)||target instanceof Player&&!p.getWorld().getPVP())continue;
             indirect.add(target.getUniqueId());try{target.damage(target instanceof Player?2:4,p);}finally{indirect.remove(target.getUniqueId());}
             Vector v=target.getLocation().toVector().subtract(l.toVector()).setY(0);if(v.lengthSquared()>0)v.normalize().multiply(1.05);target.setVelocity(v.setY(.85));
@@ -205,10 +203,29 @@ final class CombatSpecialization implements Listener, TabExecutor {
         ItemStack held=p.getInventory().getItemInMainHand();Material m=held.getType();Progress d=progress(p);
         if(left){if(p.isSneaking()&&has(p,1,4)&&bow(m)){e.setCancelled(true);toggle(p,true);}else if(!p.isSneaking()&&has(p,1,3)&&m==Material.BOW){e.setCancelled(true);toggle(p,false);}return;}
         if(!right||action==Action.RIGHT_CLICK_BLOCK&&e.isCancelled())return;
-        if(isHorn(held)){e.setCancelled(true);if(has(p,0,2)&&use(p,2,30)){sound(p.getLocation(),"item.goat_horn.sound.0",1,1);Location l=p.getLocation();for(int i=1;i<=5;i++){final int radius=i*5;Bukkit.getScheduler().runTaskLater(plugin,()->ring(l,radius,Particle.CLOUD),i*2L);}for(Entity entity:p.getNearbyEntities(25,25,25))if(entity instanceof Mob mob&&hostile(mob)&&mob.getLocation().distanceSquared(l)<=625){mob.setTarget(p);taunts.put(mob.getUniqueId(),new Taunt(p.getUniqueId(),ticks+200));}}return;}
+        if(isHorn(held)){e.setCancelled(true);if(has(p,0,2)&&use(p,2,45))warHorn(p);return;}
         if(!p.isSneaking())return;
-        if(has(p,0,4)&&(axe(m)||m==Material.MACE)){e.setCancelled(true);if(use(p,4,30))groundPound(p);}
+        if(has(p,0,4)&&(axe(m)||m==Material.MACE)){e.setCancelled(true);if(use(p,4,20))groundPound(p);}
         else if(has(p,2,4)&&sword(m)){e.setCancelled(true);if(use(p,14,45)){d.bloodlustEnd=ticks+200;sound(p.getLocation(),"entity.warden.heartbeat",1,.9f);dust(p.getLocation().add(0,1,0),Color.fromRGB(140,0,0),45,.5,1.4f);p.sendMessage(line("Bloodlust active for 10 seconds.",NamedTextColor.RED));}}
+    }
+    private void warHorn(Player p){
+        Location center=p.getLocation();
+        sound(center,"item.goat_horn.sound.0",1,1);
+        for(int i=1;i<=5;i++){final int radius=i*3;Bukkit.getScheduler().runTaskLater(plugin,()->ring(center,radius,Particle.CLOUD),i*2L);}
+        applyHornBuffs(p);
+        for(Player ally:center.getWorld().getPlayers()){
+            if(ally.equals(p)||!eligible(ally)||ally.getLocation().distanceSquared(center)>225||!plugin.sameKingdom(p,ally))continue;
+            applyHornBuffs(ally);
+        }
+    }
+    private void applyHornBuffs(Player player){
+        refreshHornEffect(player,PotionEffectType.SPEED,300);
+        refreshHornEffect(player,PotionEffectType.RESISTANCE,200);
+    }
+    private void refreshHornEffect(Player player,PotionEffectType type,int duration){
+        PotionEffect current=player.getPotionEffect(type);
+        if(current!=null&&(current.getAmplifier()>0||current.getDuration()<0||current.getDuration()>=duration))return;
+        player.addPotionEffect(new PotionEffect(type,duration,0));
     }
     private void endLeap(Player p){UUID id=p.getUniqueId();Long start=leaps.remove(id);if(start!=null){PotionEffect effect=p.getPotionEffect(PotionEffectType.SLOW_FALLING);long expected=100-(ticks-start);if(effect!=null&&effect.getAmplifier()==0&&Math.abs(effect.getDuration()-expected)<=3)p.removePotionEffect(PotionEffectType.SLOW_FALLING);}airborne.remove(id);}
     @EventHandler public void sneak(PlayerToggleSneakEvent e){Player p=e.getPlayer();if(!e.isSneaking()||!has(p,1,1))return;UUID id=p.getUniqueId();Long old=sneak.put(id,ticks);if(old!=null&&ticks-old<=7){sneak.remove(id);if(p.isOnGround()&&use(p,6,15)){p.setVelocity(p.getVelocity().setY(1.25));if(!p.hasPotionEffect(PotionEffectType.SLOW_FALLING)){leaps.put(id,ticks);p.addPotionEffect(new PotionEffect(PotionEffectType.SLOW_FALLING,100,0));}Location l=p.getLocation();l.getWorld().spawnParticle(Particle.CLOUD,l,45,.55,.15,.55,.12);sound(l,"entity.wind_charge.wind_burst",1,1.1f);}}}
@@ -252,7 +269,7 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private int armor(Player p){int n=0;for(ItemStack i:p.getInventory().getArmorContents())if(i!=null&&!i.getType().isAir())n++;return n;}
     @EventHandler(ignoreCancelled=true) public void hunger(EntityExhaustionEvent e){if(e.getEntity() instanceof Player p&&has(p,2,2)&&armor(p)==0)e.setExhaustion(e.getExhaustion()*.67f);}
     private void modifier(Player p,Attribute a,NamespacedKey k,double value,AttributeModifier.Operation operation){AttributeInstance instance=p.getAttribute(a);if(instance==null)return;AttributeModifier old=instance.getModifier(k);if(old!=null&&old.getAmount()==value)return;if(old!=null)instance.removeModifier(old);if(value!=0)instance.addTransientModifier(new AttributeModifier(k,value,operation));}
-    private void attributes(Player p){double hp=0,move=0,kb=0;if(has(p,0,0))kb=.3;if(has(p,0,1)){hp=armor(p);for(ItemStack i:p.getInventory().getArmorContents())if(i!=null){String n=i.getType().name();if(n.startsWith("DIAMOND_"))move-=.05;else if(n.startsWith("IRON_"))move-=.025;}}if(has(p,1,2)){hp=-armor(p);move=armor(p)*.05;}modifier(p,Attribute.MAX_HEALTH,health,hp,AttributeModifier.Operation.ADD_NUMBER);modifier(p,Attribute.MOVEMENT_SPEED,speed,move,AttributeModifier.Operation.MULTIPLY_SCALAR_1);modifier(p,Attribute.KNOCKBACK_RESISTANCE,resist,kb,AttributeModifier.Operation.ADD_NUMBER);var a=p.getAttribute(Attribute.MAX_HEALTH);if(a!=null&&!p.isDead()&&p.getHealth()>a.getValue())p.setHealth(a.getValue());}
+    private void attributes(Player p){double hp=0,move=0,kb=0;if(has(p,0,0))kb=.3;if(has(p,0,1)){hp=2*armor(p);for(ItemStack i:p.getInventory().getArmorContents())if(i!=null){String n=i.getType().name();if(n.startsWith("DIAMOND_"))move-=.05;else if(n.startsWith("IRON_"))move-=.025;}}if(has(p,1,2)){hp=-armor(p);move=armor(p)*.05;}modifier(p,Attribute.MAX_HEALTH,health,hp,AttributeModifier.Operation.ADD_NUMBER);modifier(p,Attribute.MOVEMENT_SPEED,speed,move,AttributeModifier.Operation.MULTIPLY_SCALAR_1);modifier(p,Attribute.KNOCKBACK_RESISTANCE,resist,kb,AttributeModifier.Operation.ADD_NUMBER);var a=p.getAttribute(Attribute.MAX_HEALTH);if(a!=null&&!p.isDead()&&p.getHealth()>a.getValue())p.setHealth(a.getValue());}
     private String entry(Entity e){return e instanceof Player p?p.getName():e.getUniqueId().toString();}
     private void clearMarkTeams(){for(var item:markTeams.entrySet()){Team team=item.getKey().getTeam("em_combat_mark");if(team!=null){for(String entry:item.getValue())team.removeEntry(entry);if(team.getEntries().isEmpty())team.unregister();}}markTeams.clear();}
     private void visualTick(){
@@ -276,6 +293,6 @@ final class CombatSpecialization implements Listener, TabExecutor {
 
         }
     }
-    void tick(){ticks++;visualTick();if(ticks%10==0){xpNoticeUntil.entrySet().removeIf(e->{if(e.getValue()<=ticks){xpNoticeAmount.remove(e.getKey());return true;}return false;});}for(Player p:Bukkit.getOnlinePlayers()){if(ticks%10==0&&showingXp(p))displayXp(p);if(ticks%5==0)attributes(p);if(ticks%20==0)syncHorn(p);if(has(p,1,0)&&p.hasActiveItem()&&bow(p.getActiveItem().getType())&&ticks%2==0){int remaining=p.getActiveItemRemainingTime();if(remaining>1)p.setActiveItemRemainingTime(remaining-1);}}for(var e:List.copyOf(taunts.entrySet())){Entity entity=Bukkit.getEntity(e.getKey());Player owner=Bukkit.getPlayer(e.getValue().owner);if(ticks>=e.getValue().end||!(entity instanceof Mob mob)||owner==null||!has(owner,0,2)||!owner.getWorld().equals(entity.getWorld())){taunts.remove(e.getKey());}else if(mob.getTarget()!=owner)mob.setTarget(owner);}for(var e:List.copyOf(bleeds.entrySet())){Bleed b=e.getValue();Entity entity=Bukkit.getEntity(e.getKey());Player owner=Bukkit.getPlayer(b.owner);if(!(entity instanceof LivingEntity victim)||victim.isDead()||owner==null||!has(owner,2,3)||ticks>b.end){bleeds.remove(e.getKey());continue;}if(ticks>=b.next){indirect.add(e.getKey());try{victim.damage(1,owner);dust(victim.getLocation().add(0,.8,0),Color.fromRGB(140,0,0),12,.3,1f);sound(victim.getLocation(),"entity.player.hurt",.25f,.85f);}finally{indirect.remove(e.getKey());}bleeds.put(e.getKey(),new Bleed(b.owner,b.end,b.next+20));}}}
+    void tick(){ticks++;visualTick();if(ticks%10==0){xpNoticeUntil.entrySet().removeIf(e->{if(e.getValue()<=ticks){xpNoticeAmount.remove(e.getKey());return true;}return false;});}for(Player p:Bukkit.getOnlinePlayers()){if(ticks%10==0&&showingXp(p))displayXp(p);if(ticks%5==0)attributes(p);if(ticks%20==0)syncHorn(p);if(has(p,1,0)&&p.hasActiveItem()&&bow(p.getActiveItem().getType())&&ticks%2==0){int remaining=p.getActiveItemRemainingTime();if(remaining>1)p.setActiveItemRemainingTime(remaining-1);}}for(var e:List.copyOf(bleeds.entrySet())){Bleed b=e.getValue();Entity entity=Bukkit.getEntity(e.getKey());Player owner=Bukkit.getPlayer(b.owner);if(!(entity instanceof LivingEntity victim)||victim.isDead()||owner==null||!has(owner,2,3)||ticks>b.end){bleeds.remove(e.getKey());continue;}if(ticks>=b.next){indirect.add(e.getKey());try{victim.damage(1,owner);dust(victim.getLocation().add(0,.8,0),Color.fromRGB(140,0,0),12,.3,1f);sound(victim.getLocation(),"entity.player.hurt",.25f,.85f);}finally{indirect.remove(e.getKey());}bleeds.put(e.getKey(),new Bleed(b.owner,b.end,b.next+20));}}}
     void shutdown(){clearMarkTeams();for(Player p:Bukkit.getOnlinePlayers())endLeap(p);save();for(Player p:Bukkit.getOnlinePlayers()){modifier(p,Attribute.MAX_HEALTH,health,0,AttributeModifier.Operation.ADD_NUMBER);modifier(p,Attribute.MOVEMENT_SPEED,speed,0,AttributeModifier.Operation.MULTIPLY_SCALAR_1);modifier(p,Attribute.KNOCKBACK_RESISTANCE,resist,0,AttributeModifier.Operation.ADD_NUMBER);}}
 }

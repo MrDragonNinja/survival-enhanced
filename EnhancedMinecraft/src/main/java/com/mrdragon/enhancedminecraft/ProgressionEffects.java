@@ -45,9 +45,10 @@ final class ProgressionEffects {
         Player p = chime.player();
         float noteVolume = volume * chime.volume();
         float notePitch = Math.max(0.5f, Math.min(2.0f, pitch * chime.pitch()));
+        if(!plugin.settings.enabled(p,"xp"))return;
         if(delay==0){p.playSound(p.getLocation(),sound,noteVolume,notePitch);return;}
         World world=p.getWorld();
-        Bukkit.getScheduler().runTaskLater(plugin,()->{if(valid(p,world))p.playSound(p.getLocation(),sound,noteVolume,notePitch);},delay);
+        Bukkit.getScheduler().runTaskLater(plugin,()->{if(valid(p,world)&&plugin.settings.enabled(p,"xp"))p.playSound(p.getLocation(),sound,noteVolume,notePitch);},delay);
     }
     private void sound(Player p,long amount,boolean vary) {
         var random = ThreadLocalRandom.current();
@@ -98,22 +99,23 @@ final class ProgressionEffects {
     private int strength(Profession profession,int level) { return level==PlayerProfile.maxLevel(profession)?3:level%5==0?2:1; }
     private boolean valid(Player p,World world) { return p.isOnline() && p.getWorld().equals(world); }
     void levelSound(Player p,Profession profession,int level) {
+        if(!plugin.settings.enabled(p,"level"))return;
         int strength=strength(profession,level);
         World w=p.getWorld(); Location origin=p.getLocation();
         float volume=0.32f+strength*0.09f;
-        w.playSound(origin,Sound.BLOCK_NOTE_BLOCK_BASS,volume,0.60f);
+        p.playSound(origin,Sound.BLOCK_NOTE_BLOCK_BASS,volume,0.60f);
         Sound impact=switch(profession) {
             case BLACKSMITH -> Sound.BLOCK_ANVIL_USE;
             case MINER -> Sound.BLOCK_STONE_BREAK;
             case FARMER -> Sound.BLOCK_CROP_BREAK;
             case WARRIOR -> Sound.ENTITY_PLAYER_ATTACK_SWEEP;
         };
-        w.playSound(origin,impact,profession==Profession.BLACKSMITH?0.24f:0.5f,0.75f);
+        p.playSound(origin,impact,profession==Profession.BLACKSMITH?0.24f:0.5f,0.75f);
         plugin.getServer().getScheduler().runTaskLater(plugin,()->{
-            if(valid(p,w)) w.playSound(p.getLocation(),Sound.BLOCK_AMETHYST_BLOCK_CHIME,volume,0.85f);
+            if(valid(p,w)&&plugin.settings.enabled(p,"level")) p.playSound(p.getLocation(),Sound.BLOCK_AMETHYST_BLOCK_CHIME,volume,0.85f);
         },5L);
         if(strength>1) plugin.getServer().getScheduler().runTaskLater(plugin,()->{
-            if(valid(p,w)) w.playSound(p.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,strength==3?0.45f:0.28f,0.75f);
+            if(valid(p,w)&&plugin.settings.enabled(p,"level")) p.playSound(p.getLocation(),Sound.BLOCK_BEACON_ACTIVATE,strength==3?0.45f:0.28f,0.75f);
         },10L);
     }
     private void particle(World w,Location point,Profession profession,boolean accent) {

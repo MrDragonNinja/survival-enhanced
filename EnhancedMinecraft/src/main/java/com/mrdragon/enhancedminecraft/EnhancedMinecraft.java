@@ -52,6 +52,10 @@ public final class EnhancedMinecraft extends JavaPlugin {
     CombatSpecialization combat;
     ForgeStation forgeStation;
 
+
+    SmithProgress smithProgress;
+    PlayerSettings settings;
+
     @Override
     public void onEnable() {
         loadPlayerData();
@@ -60,6 +64,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
             getServer().getPluginManager().disablePlugin(this);
             return;
         }
+        settings = new PlayerSettings(this);
+        smithProgress = new SmithProgress(this);
+        getServer().getPluginManager().registerEvents(settings,this);
+        getServer().getPluginManager().registerEvents(smithProgress,this);
+        getServer().getScheduler().runTaskTimer(this,smithProgress::tick,20L,20L);
         statManager = new StatManager(this, profiles);
         placedBlocks=new PlacedBlocks(this);
         getServer().getPluginManager().registerEvents(placedBlocks,this);
@@ -171,6 +180,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     }
 
     private void autosave() {
+        if(smithProgress!=null) smithProgress.save();
         if(dataLoadedSuccessfully) writePlayerData();
         if(kingdomsLoaded) saveKingdoms();
         if(combat!=null) combat.save();
@@ -192,7 +202,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
 
         YamlConfiguration playerData = new YamlConfiguration();
-        playerData.set("professionXpCurve", 1);
+        playerData.set("professionXpCurve", 2);
         playerData.createSection("players");
 
         for (UUID playerID : profiles.keySet()) {
@@ -228,6 +238,12 @@ public final class EnhancedMinecraft extends JavaPlugin {
     void beginProfession(Player player, Profession profession) {
         if (!isHellraiser(player.getUniqueId()) && profiles.get(player.getUniqueId()) == null && ProfessionSelection.available(profession)) traitMenu.open(player, profession, null);
     }
+    boolean sameKingdom(Player first, Player second) {
+        if (kingdomManager == null) return false;
+        Kingdom kingdom = kingdomManager.getKingdom(first.getUniqueId());
+        return kingdom != null && kingdom == kingdomManager.getKingdom(second.getUniqueId());
+    }
+
     int kingdomRank(Player player, KingdomUpgrade upgrade, boolean territoryOnly) {
         if (kingdomManager == null || isHellraiser(player.getUniqueId())) return 0;
         Kingdom k = kingdomManager.getKingdom(player.getUniqueId());
@@ -369,6 +385,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
             savedProfile.xp = xp;
             savedProfile.farmerXpHundredths = Math.max(0, Math.min(99, players.getInt(playerID + ".farmerXpHundredths")));
             if (!playerData.contains("professionXpCurve")) savedProfile.convertLegacyXp();
+            else if(playerData.getInt("professionXpCurve") == 1) {
+                int oldStep = savedProfession == Profession.MINER ? 28 : savedProfession == Profession.BLACKSMITH ? 40 : 25;
+                savedProfile.xp = (int)((long)xp * savedProfile.calculateRequiredXP() / ((level+2)*oldStep));
+                if(savedProfession != Profession.MINER && savedProfession != Profession.BLACKSMITH) savedProfile.xp=xp;
+            }
             String tokenPath = playerID + ".skillToken";
             String skillsPath = playerID + ".skills";
             if (!players.contains(tokenPath) && !players.contains(skillsPath)) {
@@ -733,6 +754,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if(smithProgress!=null) smithProgress.save();
         if (combat != null) combat.shutdown();
         if (forgeStation != null) forgeStation.shutdown();
         if (farmerCooking != null) farmerCooking.shutdown();

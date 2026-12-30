@@ -24,7 +24,7 @@ final class PlacedBlocks implements Listener {
     private void clear(Block b,boolean ore){b.getChunk().getPersistentDataContainer().remove(key(b,ore));}
     boolean wasPlacedLog(BlockDropItemEvent e){return wasPlaced(e);}
     boolean wasPlaced(BlockDropItemEvent e){return placedBreaks.contains(new Broken(e.getPlayer().getUniqueId(),e.getBlockState().getLocation()));}
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void place(BlockPlaceEvent e){Block b=e.getBlockPlaced();clear(b,false);farmMark(b,farmMaterial(b.getType()));if(Tag.LOGS.isTagged(b.getType()))mark(b,false);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void place(BlockPlaceEvent e){Block b=e.getBlockPlaced();clear(b,false);farmMark(b,farmMaterial(b.getType()));mark(b,false);}
     @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true) public void prepareBreak(BlockBreakEvent e){
         Block b=e.getBlock();if(!marked(b,true)&&!marked(b,false))return;
         Broken broken=new Broken(e.getPlayer().getUniqueId(),b.getLocation());placedBreaks.add(broken);

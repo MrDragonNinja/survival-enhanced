@@ -76,9 +76,9 @@ public class PlayerProfile {
 
     private int xpStep() {
         return switch (profession) {
-            case MINER -> 28;
+            case MINER -> 100;
             case FARMER -> 25;
-            case BLACKSMITH -> 40;
+            case BLACKSMITH -> 111;
             case WARRIOR -> 50;
         };
     }
@@ -90,6 +90,7 @@ public class PlayerProfile {
     }
 
     private int xpToNextLevel(int level) {
+        if (profession == Profession.BLACKSMITH) return (int)Math.round(15000.0 * (level+1)*(level+4)/270) - (int)Math.round(15000.0 * level*(level+3)/270);
         return (level + 2) * xpStep();
     }
 
