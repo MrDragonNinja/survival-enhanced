@@ -40,7 +40,7 @@ final class HelpCommand implements TabExecutor {
             new Entry("/recipes","View workstation, specialty food and enchantment book recipes."),
             new Entry("","Gain XP by harvesting mature crops, breeding and killing adult farm animals, fishing, manually smoking food and preparing specialty foods."),
             new Entry("","Crops: adjacent harvesting, more yield and pies. Rancher: Looting books, faster animal growth and wagyu. Fisher: Lure and Luck of the Sea books and sushi."),
-            new Entry("","Craft the matching station, select one unlocked effect, and stop the marker on green. Successful food grants 50 base XP; failure returns six bone meal."),
+            new Entry("","Stop the marker on green at the matching station. A successful dish earns 25 base XP without an effect or 50 with one. Failure gives six bone meal and no XP."),
             new Entry("","Specialty food bypasses the ordinary food nerf. Traits and Academy modify Farmer XP, including fractional rewards.")
         ));
         PAGES.put("combat",List.of(
@@ -56,7 +56,7 @@ final class HelpCommand implements TabExecutor {
             new Entry("Ground Pound","Sneak + right-click an axe or mace. Launch and knock back enemies within 8 blocks. Damage: 2 hearts to mobs, 1 to players before reductions. Cooldown: 20s.")
         ));
         PAGES.put("archer",List.of(
-            new Entry("Quick Draw","33% shorter bow and crossbow charge time."),new Entry("Leap","Double-tap sneak to leap about 8 blocks up; Slow Falling ends on landing or after 5s. Cooldown: 15s."),
+            new Entry("Quick Draw","33% shorter bow and crossbow charge time."),new Entry("Launch","Double-tap sneak to leap about 8 blocks up; Slow Falling ends on landing or after 5s. Cooldown: 15s."),
             new Entry("Light Armor","Each equipped armor piece adds 5% speed and costs half a heart."),
             new Entry("Targeted Damage","Left-click a bow to arm/disarm. Shoot to mark a target for 10s: +50% damage dealt to and received from that target. Cooldown: 30s."),
             new Entry("Poison Volley","Sneak + left-click a bow or crossbow. The next shot fires five arrows in a 60-degree fan, with poison clouds on impact. Cooldown: 45s.")

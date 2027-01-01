@@ -23,7 +23,10 @@ public class KingdomManager {
     int penalty(Kingdom k) {
         if(!k.treasury.unpaid()) return 0;
         double value=k.treasury.debt[0]+2*k.treasury.debt[1]+10*k.treasury.debt[2];
-        return (int)Math.min(maxPenaltyHours,Math.ceil(value/debtPerHour));
+        double hours = value / debtPerHour;
+        double nearest = Math.rint(hours);
+        if (nearest >= 1 && Math.abs(hours - nearest) <= 1e-9) hours = nearest;
+        return (int)Math.min(maxPenaltyHours,Math.ceil(hours));
     }
     boolean nearOther(Kingdom own,String world,int x,int z) {
         for(Kingdom other:kingdoms) if(other!=own) for(KingdomClaim c:other.getClaims())

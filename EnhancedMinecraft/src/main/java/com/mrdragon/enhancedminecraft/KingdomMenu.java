@@ -310,7 +310,7 @@ public final class KingdomMenu implements Listener {
         Map<Material,Integer> contributed=new HashMap<>();
         for(int i=0;i<contents.length && moved<Math.min(needed,limit);i++) {
             ItemStack stack=contents[i];
-            if(stack==null || !u.accepts(resource,stack.getType()) || !stack.isSimilar(new ItemStack(stack.getType())))continue;
+            if(stack==null || !u.accepts(resource,stack.getType()) || !SurvivalRules.plainFoodMatch(plugin,stack,stack.getType()))continue;
             int take=Math.min(stack.getAmount(),Math.min(needed,limit)-moved);
             moved+=take; contributed.merge(stack.getType(),take,Integer::sum);
             if(take==stack.getAmount())contents[i]=null; else {stack=stack.clone();stack.setAmount(stack.getAmount()-take);contents[i]=stack;}
