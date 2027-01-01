@@ -36,7 +36,14 @@ commands:
     description: Test combat progression
     usage: /combatadmin <setlevel|addxp|reset|resetcooldowns> <player> [amount]
     permission: enhancedminecraft.combatadmin
+  embackup:
+    description: Create a backup of EnhancedMinecraft data
+    usage: /embackup
+    permission: enhancedminecraft.backup
 permissions:
+  enhancedminecraft.backup:
+    description: Create plugin data backups
+    default: op
   enhancedminecraft.combatadmin:
     description: Manage combat testing
     default: op

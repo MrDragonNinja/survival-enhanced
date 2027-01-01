@@ -137,17 +137,41 @@ final class SurvivalRules implements Listener {
     @EventHandler(priority=EventPriority.HIGHEST) public void craft(PrepareItemCraftEvent e){if(blockedRecipe(e.getRecipe())){e.getInventory().setResult(null);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.isRepair())e.getInventory().setResult(null);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CraftItemEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
     @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void craft(CrafterCraftEvent e){if(blockedRecipe(e.getRecipe())){e.setCancelled(true);return;}if(plugin.getConfig().getBoolean("survival.material-repairs.enabled",true)&&e.getRecipe() instanceof Keyed keyed&&keyed.getKey().equals(NamespacedKey.minecraft("repair_item")))e.setCancelled(true);}
-    private final NamespacedKey fastFoodKey(){return new NamespacedKey(plugin,"fast_food");}
-    private void speedFood(Player p){
-        for(int i=0;i<p.getInventory().getSize();i++){
-            ItemStack item=p.getInventory().getItem(i);if(item==null||item.getType().isAir()||item.getData(DataComponentTypes.FOOD)==null)continue;
-            var meta=item.getItemMeta();var tags=meta.getPersistentDataContainer();
-            if(tags.has(fastFoodKey(),org.bukkit.persistence.PersistentDataType.BYTE)||tags.has(new NamespacedKey(plugin,"specialty_food"),org.bukkit.persistence.PersistentDataType.BYTE))continue;
-            var consumable=item.getData(DataComponentTypes.CONSUMABLE);if(consumable==null)continue;
-            tags.set(fastFoodKey(),org.bukkit.persistence.PersistentDataType.BYTE,(byte)1);item.setItemMeta(meta);
-            item.setData(DataComponentTypes.CONSUMABLE,consumable.toBuilder().consumeSeconds(consumable.consumeSeconds()*0.5f).build());p.getInventory().setItem(i,item);
-        }
+    private static NamespacedKey fastFoodKey(EnhancedMinecraft plugin){return new NamespacedKey(plugin,"fast_food");}
+    static boolean normalizeFood(EnhancedMinecraft plugin,ItemStack item){
+        if(item==null||item.getType().isAir()||item.getData(DataComponentTypes.FOOD)==null)return false;
+        var meta=item.getItemMeta();var tags=meta.getPersistentDataContainer();
+        if(tags.has(fastFoodKey(plugin),org.bukkit.persistence.PersistentDataType.BYTE)||tags.has(new NamespacedKey(plugin,"specialty_food"),org.bukkit.persistence.PersistentDataType.BYTE))return false;
+        var consumable=item.getData(DataComponentTypes.CONSUMABLE);if(consumable==null)return false;
+        tags.set(fastFoodKey(plugin),org.bukkit.persistence.PersistentDataType.BYTE,(byte)1);item.setItemMeta(meta);
+        item.setData(DataComponentTypes.CONSUMABLE,consumable.toBuilder().consumeSeconds(consumable.consumeSeconds()*0.5f).build());return true;
     }
+    static boolean plainFoodMatch(EnhancedMinecraft plugin,ItemStack stack,Material type){
+        if(stack==null||stack.getType()!=type)return false;
+        ItemStack plain=new ItemStack(type);if(stack.isSimilar(plain))return true;
+        normalizeFood(plugin,plain);return stack.isSimilar(plain);
+    }
+    private void speedFood(Player p){
+        var inv=p.getInventory();ItemStack[] stacks=inv.getStorageContents();boolean changed=false;
+        for(int i=0;i<stacks.length;i++){
+            ItemStack stack=stacks[i];if(!normalizeFood(plugin,stack))continue;changed=true;
+            for(int j=0;j<stacks.length&&stack.getAmount()>0;j++){
+                if(i==j||stacks[j]==null||!stacks[j].isSimilar(stack))continue;
+                int move=Math.min(stack.getAmount(),Math.max(0,stacks[j].getMaxStackSize()-stacks[j].getAmount()));
+                if(move>0){stacks[j].setAmount(stacks[j].getAmount()+move);stack.setAmount(stack.getAmount()-move);}
+            }
+            if(stack.getAmount()==0)stacks[i]=null;
+        }
+        if(changed)inv.setStorageContents(stacks);
+        ItemStack off=inv.getItemInOffHand();if(normalizeFood(plugin,off))inv.setItemInOffHand(off);
+        ItemStack cursor=p.getItemOnCursor();if(normalizeFood(plugin,cursor))p.setItemOnCursor(cursor);
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void foodSpawn(ItemSpawnEvent e){ItemStack stack=e.getEntity().getItemStack();if(normalizeFood(plugin,stack))e.getEntity().setItemStack(stack);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void foodCraft(PrepareItemCraftEvent e){ItemStack result=e.getInventory().getResult();if(normalizeFood(plugin,result))e.getInventory().setResult(result);}
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void foodCrafter(CrafterCraftEvent e){ItemStack result=e.getResult();if(normalizeFood(plugin,result))e.setResult(result);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void foodClick(InventoryClickEvent e){if(e.getWhoClicked() instanceof Player p)Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline())speedFood(p);});}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void foodDrag(InventoryDragEvent e){if(e.getWhoClicked() instanceof Player p)Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline())speedFood(p);});}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void foodPickup(EntityPickupItemEvent e){if(e.getEntity() instanceof Player p)Bukkit.getScheduler().runTask(plugin,()->{if(p.isOnline())speedFood(p);});}
     void tick(){for(Player p:Bukkit.getOnlinePlayers()){
         speedFood(p);
         if(disableMending())sanitize(p.getInventory());

@@ -20,22 +20,23 @@ final class ProgressionEffects {
     }
     ProgressionEffects(EnhancedMinecraft plugin) { this.plugin=plugin; }
     private String name(Profession p) { String s=p.name().toLowerCase(Locale.ROOT); return Character.toUpperCase(s.charAt(0))+s.substring(1); }
-    void xp(Player p, Profession profession, int amount) {
+    void xp(Player p, Profession profession, int amount) { xpHundredths(p,profession,amount*100L); }
+    void xpHundredths(Player p, Profession profession, long amount) {
         if(amount<=0) return;
         Notice n=notices.get(p.getUniqueId());
         if(n==null || n.profession!=profession || n.expires<=tick) { n=new Notice(profession); notices.put(p.getUniqueId(),n); }
         n.total+=amount; n.pending+=amount; n.expires=tick+80;
-        if(tick>=n.nextSound) { sound(p,n.pending,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
+        if(tick>=n.nextSound) { sound(p,n.pending/100.0,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
         display(p,n);
     }
-    private void display(Player p, Notice n) { if(plugin.combat!=null&&plugin.combat.showingXp(p))return; p.sendActionBar(mm.deserialize("<green>+"+n.total+" <gold>"+name(n.profession)+" XP")); }
+    private void display(Player p, Notice n) { if(plugin.combat!=null&&plugin.combat.showingXp(p))return; p.sendActionBar(mm.deserialize("<green>+"+java.math.BigDecimal.valueOf(n.total,2).stripTrailingZeros().toPlainString()+" <gold>"+name(n.profession)+" XP")); }
     void tick() {
         tick++;
         Iterator<Map.Entry<UUID,Notice>> it=notices.entrySet().iterator();
         while(it.hasNext()) {
             var entry=it.next(); Player p=Bukkit.getPlayer(entry.getKey()); Notice n=entry.getValue();
             if(p==null || tick>=n.expires) { if(p!=null&&(plugin.combat==null||!plugin.combat.showingXp(p))) p.sendActionBar(net.kyori.adventure.text.Component.empty()); it.remove(); continue; }
-            if(n.pending>0 && tick>=n.nextSound) { sound(p,n.pending,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
+            if(n.pending>0 && tick>=n.nextSound) { sound(p,n.pending/100.0,n.profession==Profession.MINER); n.pending=0; n.nextSound=tick+14; }
             if(tick%10==0) display(p,n);
         }
     }
@@ -50,7 +51,7 @@ final class ProgressionEffects {
         World world=p.getWorld();
         Bukkit.getScheduler().runTaskLater(plugin,()->{if(valid(p,world)&&plugin.settings.enabled(p,"xp"))p.playSound(p.getLocation(),sound,noteVolume,notePitch);},delay);
     }
-    private void sound(Player p,long amount,boolean vary) {
+    private void sound(Player p,double amount,boolean vary) {
         var random = ThreadLocalRandom.current();
         Chime chime = vary ? new Chime(p, random.nextFloat(0.80f, 1.00f), random.nextFloat(0.95f, 1.05f))
                 : new Chime(p, 1.0f, 1.0f);

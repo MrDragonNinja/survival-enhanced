@@ -36,7 +36,15 @@ final class KingdomUpkeep {
             if(i<4) c.addDefault(path+"through-chunk", defaults[i]);
             for(int j=0;j<3;j++) c.addDefault(path+NAMES[j].toLowerCase(Locale.ROOT),defaultsRates[i][j]);
         }
+        c.addDefault("territory.buffer-chunks",3);
+        c.addDefault("territory.claim-iron",10);
+        c.addDefault("territory.debt-points-per-hour",10.0);
+        c.addDefault("territory.max-penalty-hours",48);
         c.options().copyDefaults(true);
+        manager.buffer=Math.max(0,c.getInt("territory.buffer-chunks"));
+        manager.claimPrice=Math.max(0,c.getInt("territory.claim-iron"));
+        manager.debtPerHour=positive(c.getDouble("territory.debt-points-per-hour"),10);
+        manager.maxPenaltyHours=Math.max(0,Math.min(48,c.getInt("territory.max-penalty-hours")));
         plugin.saveConfig();
         interval = positive(c.getDouble("upkeep.interval-hours"),12)*3600;
         claimGrace = positive(c.getDouble("upkeep.claim-grace-hours"),6)*3600;

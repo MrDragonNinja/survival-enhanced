@@ -96,6 +96,7 @@ public final class KingdomMenu implements Listener {
         UUID target;
         String role;
         String operation;
+        int confirmedPenalty;
         Holder(Player player, Kingdom kingdom, Page page, int number) {
             this.viewer = player.getUniqueId();
             this.kingdom = kingdom;
@@ -221,7 +222,7 @@ public final class KingdomMenu implements Listener {
             }
             case TERRITORY -> {
                 inv.setItem(4,item(Material.MAP,"Territory","Claimed chunks: " + kingdom.getClaims().size(),"Area: " + 256L*kingdom.getClaims().size()+" blocks squared"));
-                inv.setItem(11,item(can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?Material.GRASS_BLOCK:Material.BARRIER,"Claim current chunk",can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?"Must touch existing territory":"Permission required"));
+                inv.setItem(11,item(can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?Material.GRASS_BLOCK:Material.BARRIER,"Claim current chunk",can(player,kingdom,KingdomPermission.CLAIM_TERRITORY)?"Cost: "+manager.claimPrice+" iron; must touch existing territory":"Permission required"));
                 inv.setItem(15,item(can(player,kingdom,KingdomPermission.UNCLAIM_TERRITORY)?Material.IRON_SHOVEL:Material.BARRIER,"Unclaim current chunk",can(player,kingdom,KingdomPermission.UNCLAIM_TERRITORY)?"Cannot disconnect territory or remove final claim":"Permission required"));
                 inv.setItem(20,item(Material.FILLED_MAP,"Nearby territory map","Open a visual chunk map"));
                 inv.setItem(24,item(Material.COMPASS,"Chat map",mapEnabled.contains(player.getUniqueId())?"Enabled - updates as you cross chunks":"Disabled - click to toggle"));
@@ -570,11 +571,24 @@ public final class KingdomMenu implements Listener {
         int x=chunk.getX(), z=chunk.getZ();
         if (!plugin.kingdomUpkeep.tick()) { message(player,"Could not save upkeep."); return; }
         if (!remove && !plugin.kingdomUpkeep.canClaim(kingdom)) { message(player,"Pay outstanding upkeep before claiming more land."); return; }
+        if(!remove && manager.nearOther(kingdom,world,x,z)) { message(player,"Leave at least "+manager.buffer+" unclaimed chunks between kingdoms."); return; }
+        var inv=player.getInventory();
+        ItemStack[] snapshot=Arrays.stream(inv.getStorageContents()).map(s->s==null?null:s.clone()).toArray(ItemStack[]::new);
+        ItemStack[] payment=Arrays.stream(snapshot).map(s->s==null?null:s.clone()).toArray(ItemStack[]::new);
+        int remaining=remove?0:manager.claimPrice;
+        for(int i=0;i<payment.length&&remaining>0;i++) {
+            ItemStack stack=payment[i];
+            if(stack==null||!stack.isSimilar(new ItemStack(Material.IRON_INGOT))) continue;
+            int take=Math.min(remaining,stack.getAmount()); remaining-=take;
+            if(take==stack.getAmount()) payment[i]=null; else stack.setAmount(stack.getAmount()-take);
+        }
+        if(remaining>0) { message(player,"You need "+manager.claimPrice+" iron ingots to claim a chunk."); return; }
         Set<KingdomClaim> before=new HashSet<>(kingdom.getClaims());
         boolean success=remove?manager.unclaimChunk(kingdom,world,x,z):manager.claimChunk(kingdom,world,x,z);
         if(!success) { message(player,remove?"Cannot unclaim: not yours, final claim, or territory would split.":"Cannot claim: already owned or not adjacent to your territory."); return; }
-        if(!saveLogged(kingdom,player.getName()+(remove?" unclaimed ":" claimed ")+world+" ("+x+", "+z+")")) { kingdom.getClaims().clear(); kingdom.getClaims().addAll(before); message(player,"Could not save the claim change."); return; }
-        message(player,(remove?"Unclaimed":"Claimed")+" chunk "+x+", "+z+".");
+        if(!remove) inv.setStorageContents(payment);
+        if(!saveLogged(kingdom,player.getName()+(remove?" unclaimed ":" claimed ")+world+" ("+x+", "+z+")")) { kingdom.getClaims().clear(); kingdom.getClaims().addAll(before); if(!remove) inv.setStorageContents(snapshot); message(player,"Could not save the claim change."); return; }
+        message(player,(remove?"Unclaimed":"Claimed")+" chunk "+x+", "+z+"."+(remove?"":" Paid "+manager.claimPrice+" iron."));
         if (mapEnabled.contains(player.getUniqueId())) sendChatMap(player);
     }
     private void setTag(Player player,String tag) {
@@ -595,6 +609,10 @@ public final class KingdomMenu implements Listener {
             case "create" -> {
                 if(args.length!=1) { message(player,"Use /kingdom create."); return; }
                 if(kingdom!=null) { message(player,"You are already in a kingdom!"); return; }
+                long remaining=manager.lockUntil(player.getUniqueId())-System.currentTimeMillis();
+                if(remaining>0) { message(player,"You cannot found a kingdom for another "+((remaining+59999)/60000)+" minutes due to unpaid upkeep."); return; }
+                Chunk founding=player.getLocation().getChunk();
+                if(manager.nearOther(null,founding.getWorld().getName(),founding.getX(),founding.getZ())) { message(player,"Move at least "+manager.buffer+" unclaimed chunks away from other kingdoms."); return; }
                 Kingdom created=manager.createKingdom(player.getName()+"'s Kingdom",player.getUniqueId());
                 if(!saveLogged(created,player.getName()+" founded the kingdom")) { manager.removeEmptyKingdom(created); message(player,"Could not save kingdom."); return; }
                 message(player,"Kingdom created: "+created.getName());
@@ -697,7 +715,11 @@ public final class KingdomMenu implements Listener {
     }
     private void confirmMenu(Player p, Kingdom k, String action, UUID target, String role) {
         Holder h=new Holder(p,k,Page.CONFIRM,0); h.operation=action; h.target=target; h.role=role;
-        h.inventory.setItem(13,item(Material.PAPER,"Confirm " + action, target==null?(role==null?k.getName():role):name(target)));
+        if(action.equals("disband")) {
+            if(!plugin.kingdomUpkeep.tick()) { message(p,"Could not save upkeep."); return; }
+            h.confirmedPenalty=manager.penalty(k);
+            h.inventory.setItem(13,item(Material.PAPER,"Confirm disband",k.getName(),"Creation cooldown: "+h.confirmedPenalty+" hours","All claims and treasury will be lost."));
+        } else h.inventory.setItem(13,item(Material.PAPER,"Confirm " + action, target==null?(role==null?k.getName():role):name(target)));
         h.inventory.setItem(11,item(Material.LIME_CONCRETE,"Confirm")); h.inventory.setItem(15,item(Material.RED_CONCRETE,"Cancel")); p.openInventory(h.inventory);
     }
     private boolean mayAssign(Player p, Kingdom k, UUID target, String role) {
@@ -765,14 +787,22 @@ public final class KingdomMenu implements Listener {
                         if(!leave) open(p,Page.MEMBERS,0);
                     }
                     case "transfer" -> {
-                        if(!king || !k.transferKing(h.target)) return;
+                        if(!king || !plugin.kingdomUpkeep.tick()) return;
+                        if(k.treasury.unpaid()) { message(p,"Pay outstanding upkeep before transferring kingship."); return; }
+                        if(manager.lockUntil(h.target)>System.currentTimeMillis()) { message(p,"That player has a kingdom creation cooldown."); return; }
+                        if(!k.transferKing(h.target)) return;
                         if(!saveLogged(k,p.getName()+" transferred kingship to "+name(h.target))) { k.transferKing(p.getUniqueId()); k.restoreRoles(roles,assignments); message(p,"Could not save transfer."); return; }
                         unclaimAllConfirmations.remove(p.getUniqueId()); message(p,"Kingship transferred."); open(p);
                     }
                     case "disband" -> {
                         if(!king || !plugin.kingdomUpkeep.tick()) return;
+                        int penalty=manager.penalty(k);
+                        if(penalty!=h.confirmedPenalty) { confirmMenu(p,k,"disband",null,null); return; }
+                        UUID leader=p.getUniqueId(); long previous=manager.lockUntil(leader);
                         if(!manager.disband(k)) return;
-                        if(!plugin.saveKingdoms()) { manager.restore(k); message(p,"Could not save disbanding."); return; }
+                        if(penalty>0) manager.setLock(leader,Math.max(previous,System.currentTimeMillis()+penalty*3600000L));
+                        if(!plugin.saveKingdoms()) { manager.restore(k); manager.setLock(leader,previous); message(p,"Could not save disbanding."); return; }
+                        if(penalty>0) message(p,"Unpaid upkeep: kingdom creation locked for "+penalty+" hours.");
                         invites.values().removeIf(value -> value==k); unclaimAllConfirmations.remove(p.getUniqueId());
                         plugin.refreshKingdomDisplay(); p.closeInventory(); message(p,"Kingdom disbanded.");
                     }

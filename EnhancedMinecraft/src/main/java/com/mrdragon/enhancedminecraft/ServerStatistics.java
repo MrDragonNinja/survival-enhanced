@@ -35,7 +35,7 @@ final class ServerStatistics implements Listener,TabExecutor {
     private static final String[] PREFIXES={"resources.","equipment.","professions.","kingdoms.","survival."};
     private static final int[] WINDOWS={1,7,30,0};
     private LocalDate today(){return LocalDate.now(ZoneOffset.UTC);}
-    ServerStatistics(EnhancedMinecraft plugin,KingdomManager kingdoms){
+    ServerStatistics(EnhancedMinecraft plugin,KingdomManager kingdoms) throws IOException {
         this.plugin=plugin;this.kingdoms=kingdoms;file=plugin.getDataFolder().toPath().resolve("statistics.properties");
         if(Files.exists(file))try(InputStream in=Files.newInputStream(file)){
             Properties props=new Properties();props.load(in);
@@ -43,18 +43,18 @@ final class ServerStatistics implements Listener,TabExecutor {
                 int colon=key.indexOf(':');LocalDate date=LocalDate.parse(key.substring(0,colon));String metric=key.substring(colon+1);long amount=Long.parseLong(props.getProperty(key));
                 if(amount<0)throw new IOException("Negative counter");days.computeIfAbsent(date,d->new TreeMap<>()).put(metric,amount);
             }
-        }catch(Exception e){writable=false;plugin.getLogger().severe("Statistics could not be loaded; original file will not be overwritten: "+e.getMessage());}
+        }catch(Exception e){throw new IOException("Statistics could not be loaded; original file will not be overwritten.",e);}
         for(Player p:Bukkit.getOnlinePlayers())baseline(p);
     }
     void add(String key,long amount){if(amount<=0)return;days.computeIfAbsent(today(),d->new TreeMap<>()).merge(key,amount,(a,b)->a>Long.MAX_VALUE-b?Long.MAX_VALUE:a+b);}
-    void save(){if(!writable)return;try{
+    boolean save(){if(!writable)return false;try{
         Files.createDirectories(file.getParent());Properties props=new Properties();
         days.forEach((date,metrics)->metrics.forEach((key,value)->props.setProperty(date+":"+key,Long.toString(value))));
         Path tmp=Files.createTempFile(file.getParent(),"statistics-",".tmp");try{
             try(OutputStream out=Files.newOutputStream(tmp)){props.store(out,"Daily server statistics (UTC)");}
             try{Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);}catch(AtomicMoveNotSupportedException e){Files.move(tmp,file,StandardCopyOption.REPLACE_EXISTING);}
         }finally{Files.deleteIfExists(tmp);}
-    }catch(IOException e){plugin.getLogger().warning("Could not save statistics: "+e.getMessage());}}
+    return true;}catch(IOException e){plugin.getLogger().warning("Could not save statistics: "+e.getMessage());return false;}}
     private Map<String,Long> totals(int window){Map<String,Long> result=new TreeMap<>();LocalDate first=window==0?LocalDate.MIN:today().minusDays(window-1);days.tailMap(first,true).values().forEach(m->m.forEach((k,v)->result.merge(k,v,Long::sum)));return result;}
     private long[] movement(Player p){return new long[]{p.getStatistic(Statistic.HORSE_ONE_CM),p.getStatistic(Statistic.BOAT_ONE_CM),p.getStatistic(Statistic.PLAY_ONE_MINUTE)};}
     private void baseline(Player p){travel.put(p.getUniqueId(),movement(p));}
@@ -62,7 +62,7 @@ final class ServerStatistics implements Listener,TabExecutor {
         add("survival.travel.horse_cm",Math.max(0,now[0]-old[0]));add("survival.travel.boat_cm",Math.max(0,now[1]-old[1]));
         PlayerProfile profile=plugin.profiles.get(p.getUniqueId());if(profile!=null&&!plugin.isHellraiser(p.getUniqueId()))add("professions.online_ticks."+profile.profession.name(),Math.max(0,now[2]-old[2]));
     }
-    void sample(){for(Player p:Bukkit.getOnlinePlayers())sample(p);save();}
+    boolean sample(){for(Player p:Bukkit.getOnlinePlayers())sample(p);return save();}
     @EventHandler public void join(PlayerJoinEvent e){baseline(e.getPlayer());}
     @EventHandler public void quit(PlayerQuitEvent e){sample(e.getPlayer());travel.remove(e.getPlayer().getUniqueId());crafts.remove(e.getPlayer().getUniqueId());}
     @EventHandler(priority=EventPriority.LOWEST,ignoreCancelled=true) public void beforeDrops(BlockDropItemEvent e){

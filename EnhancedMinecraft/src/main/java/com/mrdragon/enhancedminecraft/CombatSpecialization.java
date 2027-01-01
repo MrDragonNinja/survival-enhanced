@@ -44,7 +44,7 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private static final String[] PATHS = {"Tank","Archer","Warrior"};
     private static final String[][] NAMES = {{"Knockback Resistance","Heavy Armor","War Horn","Crippling Strikes","Ground Pound"},{"Quick Draw","Launch","Light Armor","Targeted Damage","Poison Volley"},{"Monster Slayer","Safe Landing","Unarmored","Bleeding","Bloodlust"}};
     private static final String[][][] DETAILS = {
-        {{"+30% knockback resistance"},{"+1 heart per armor piece","Diamond: -5% speed per piece","Iron: -2.5% speed per piece"},{"Buffs you and nearby kingdom members","Speed I: 15s | Resistance I: 10s","Radius: 15 blocks | Cooldown: 45s","Right-click War Horn"},{"Axe hits slow enemies","Mobs: Slowness II (10s)","Players: Slowness I (5s)","Hits refresh the effect"},{"Launch and knock back enemies","Mob damage: 2 hearts","Player damage: 1 heart","Radius: 8 blocks | Cooldown: 20s","Sneak + right-click axe or mace"}},
+        {{"+30% knockback resistance"},{"+1 heart per armor piece","Diamond: -5% speed per piece","Iron: -2.5% speed per piece"},{"Buffs you and nearby kingdom members","Speed I: 15s | Resistance I: 10s","Radius: 30 blocks | Cooldown: 45s","Right-click War Horn"},{"Axe hits slow enemies","Mobs: Slowness II (10s)","Players: Slowness I (5s)","Hits refresh the effect"},{"Launch and knock back enemies","Mob damage: 2 hearts","Player damage: 1 heart","Radius: 8 blocks | Cooldown: 20s","Sneak + right-click axe or mace"}},
         {{"33% shorter bow and crossbow draw"},{"Launch yourself about 8 blocks up","Slow Falling: up to 5s; ends on landing","Cooldown: 15s","Double-tap sneak"},{"Per equipped armor piece:","+5% speed","-0.5 hearts"},{"+50% damage dealt to marked target","+50% damage taken from that target","Duration: 10s | Cooldown: 30s","Left-click bow to toggle, then shoot"},{"Fire five poison cloud arrows","Spread: 60 degrees","Cooldown: 45s","Sneak + left-click bow or crossbow"}},
         {{"+50% weapon damage against mobs"},{"24% less fall damage","Additive with Feather Falling"},{"33% less exhaustion without armor"},{"Sword hits cause bleeding","0.5 hearts per second","Mobs: 5s | Players: 2s","Refreshes; does not stack"},{"+33.3% life steal from melee damage","Hostile mobs and players only","Duration: 10s | Cooldown: 45s","Sneak + right-click sword"}}
     };
@@ -76,7 +76,7 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private Progress progress(Player p){return data.computeIfAbsent(p.getUniqueId(),id->new Progress());}
     private boolean eligible(Player p){return p.getGameMode()==GameMode.SURVIVAL&&!plugin.isHellraiser(p.getUniqueId())&&!p.isDead();}
     private boolean has(Player p,int branch,int skill){return eligible(p)&&progress(p).has(branch,skill);}
-    void save(){YamlConfiguration y=new YamlConfiguration();y.createSection("players");for(var e:data.entrySet()){String k="players."+e.getKey()+".";Progress p=e.getValue();if(p.xp==0&&p.mask==0&&p.resetAt==0&&Arrays.stream(p.cd).allMatch(v->v==0))continue;y.set(k+"xp",p.xp);y.set(k+"path",p.path);y.set(k+"mask",p.mask);y.set(k+"horn",p.hornOn);y.set(k+"reset",p.resetAt);for(int i=0;i<p.cd.length;i++)if(p.cd[i]>System.currentTimeMillis())y.set(k+"cooldowns."+i,p.cd[i]);else p.cd[i]=0;}try{SafeYaml.save(y,file);}catch(Exception e){plugin.getLogger().severe("Could not save combat progress: "+e.getMessage());}}
+    boolean save(){YamlConfiguration y=new YamlConfiguration();y.createSection("players");for(var e:data.entrySet()){String k="players."+e.getKey()+".";Progress p=e.getValue();if(p.xp==0&&p.mask==0&&p.resetAt==0&&Arrays.stream(p.cd).allMatch(v->v==0))continue;y.set(k+"xp",p.xp);y.set(k+"path",p.path);y.set(k+"mask",p.mask);y.set(k+"horn",p.hornOn);y.set(k+"reset",p.resetAt);for(int i=0;i<p.cd.length;i++)if(p.cd[i]>System.currentTimeMillis())y.set(k+"cooldowns."+i,p.cd[i]);else p.cd[i]=0;}try{SafeYaml.save(y,file);return true;}catch(Exception e){plugin.getLogger().severe("Could not save combat progress: "+e.getMessage());return false;}}
     private ItemStack item(Material m,String name,String... lines){ItemStack i=new ItemStack(m);var meta=i.getItemMeta();meta.displayName(Component.text(name,NamedTextColor.GOLD).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false));meta.lore(Arrays.stream(lines).map(s->Component.text(s,NamedTextColor.GRAY).decoration(net.kyori.adventure.text.format.TextDecoration.ITALIC,false)).toList());i.setItemMeta(meta);return i;}
     void open(Player p){if(plugin.isHellraiser(p.getUniqueId()))return;Menu m=new Menu(p,false);render(p,m);p.openInventory(m.inv);}
     private Component line(String text, NamedTextColor color){return Component.text(text,color).decoration(TextDecoration.ITALIC,false);}
@@ -211,10 +211,10 @@ final class CombatSpecialization implements Listener, TabExecutor {
     private void warHorn(Player p){
         Location center=p.getLocation();
         sound(center,"item.goat_horn.sound.0",1,1);
-        for(int i=1;i<=5;i++){final int radius=i*3;Bukkit.getScheduler().runTaskLater(plugin,()->ring(center,radius,Particle.CLOUD),i*2L);}
+        for(int i=1;i<=5;i++){final int radius=i*6;Bukkit.getScheduler().runTaskLater(plugin,()->ring(center,radius,Particle.CLOUD),i*2L);}
         applyHornBuffs(p);
         for(Player ally:center.getWorld().getPlayers()){
-            if(ally.equals(p)||!eligible(ally)||ally.getLocation().distanceSquared(center)>225||!plugin.sameKingdom(p,ally))continue;
+            if(ally.equals(p)||!eligible(ally)||ally.getLocation().distanceSquared(center)>900||!plugin.sameKingdom(p,ally))continue;
             applyHornBuffs(ally);
         }
     }

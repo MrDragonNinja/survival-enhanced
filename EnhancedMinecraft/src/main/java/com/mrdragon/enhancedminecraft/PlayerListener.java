@@ -98,8 +98,9 @@ public class PlayerListener implements Listener {
         Player player = event.getPlayer();
         statManager.refresh(player);
         if (!((EnhancedMinecraft) plugin).isHellraiser(player.getUniqueId()) && !profiles.containsKey(player.getUniqueId())) {
-            player.sendMessage("You do not have a profile yet!\n" +
-                    "Select profile with '/class select [miner/farmer/warrior]'");
+            player.sendMessage(net.kyori.adventure.text.Component.text("Welcome!", net.kyori.adventure.text.format.NamedTextColor.GOLD));
+            player.sendMessage("Use /class to choose your profession (Miner, Farmer or Blacksmith).");
+            player.sendMessage("Use /kingdom to create or join a kingdom, and /help to see how things work.");
         }
     }
 

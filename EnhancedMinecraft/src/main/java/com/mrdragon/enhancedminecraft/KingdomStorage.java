@@ -19,6 +19,12 @@ final class KingdomStorage {
         yaml.load(file);
         ConfigurationSection root = yaml.getConfigurationSection("kingdoms");
         if (root == null) throw new IllegalArgumentException("Missing kingdoms section");
+        ConfigurationSection locks = yaml.getConfigurationSection("creation-locks");
+        if(yaml.contains("creation-locks") && locks==null) throw new IllegalArgumentException("Invalid creation locks");
+        if(locks!=null) for(String id:locks.getKeys(false)) {
+            if(!locks.isLong(id)&&!locks.isInt(id)) throw new IllegalArgumentException("Invalid creation lock "+id);
+            manager.setLock(UUID.fromString(id),locks.getLong(id));
+        }
         for (String key : root.getKeys(false)) {
             ConfigurationSection section = root.getConfigurationSection(key);
             UUID king = UUID.fromString(key);
@@ -66,6 +72,8 @@ final class KingdomStorage {
     void save(KingdomManager manager) throws Exception {
         YamlConfiguration yaml = new YamlConfiguration();
         ConfigurationSection root = yaml.createSection("kingdoms");
+        ConfigurationSection locks = yaml.createSection("creation-locks");
+        manager.activeLocks().forEach((id,until)->locks.set(id.toString(),until));
         for (Kingdom kingdom : manager.getKingdoms()) {
             ConfigurationSection section = root.createSection(kingdom.getKing().toString());
             section.set("name", kingdom.getName());

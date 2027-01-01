@@ -7,6 +7,29 @@ import java.util.UUID;
 public class KingdomManager {
 
     private final Set<Kingdom> kingdoms = new HashSet<>();
+    private final java.util.Map<UUID,Long> creationLocks = new java.util.HashMap<>();
+    int buffer = 3;
+    int claimPrice = 10;
+    double debtPerHour = 10;
+    int maxPenaltyHours = 48;
+
+    long lockUntil(UUID id) { return creationLocks.getOrDefault(id,0L); }
+    void setLock(UUID id,long until) { if(until<=0) creationLocks.remove(id); else creationLocks.put(id,until); }
+    java.util.Map<UUID,Long> activeLocks() {
+        var result = new java.util.HashMap<UUID,Long>();
+        creationLocks.forEach((id,until)->{if(until>System.currentTimeMillis()) result.put(id,until);});
+        return result;
+    }
+    int penalty(Kingdom k) {
+        if(!k.treasury.unpaid()) return 0;
+        double value=k.treasury.debt[0]+2*k.treasury.debt[1]+10*k.treasury.debt[2];
+        return (int)Math.min(maxPenaltyHours,Math.ceil(value/debtPerHour));
+    }
+    boolean nearOther(Kingdom own,String world,int x,int z) {
+        for(Kingdom other:kingdoms) if(other!=own) for(KingdomClaim c:other.getClaims())
+            if(c.getWorld().equals(world)&&Math.max(Math.abs((long)c.getX()-x),Math.abs((long)c.getZ()-z))<=buffer) return true;
+        return false;
+    }
 
     void removeEmptyKingdom(Kingdom kingdom) {
         if (kingdom.getClaims().isEmpty() && kingdom.getMembers().size() == 1) kingdoms.remove(kingdom);
@@ -103,6 +126,7 @@ public class KingdomManager {
     }
 
     public boolean claimChunk(Kingdom kingdom, String world, int x, int z) {
+        if(nearOther(kingdom,world,x,z)) return false;
         for (Kingdom otherKingdom : kingdoms) {
             for (KingdomClaim claim : otherKingdom.getClaims()) {
                 if (claim.getWorld().equals(world)

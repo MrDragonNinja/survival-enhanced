@@ -52,17 +52,49 @@ public final class EnhancedMinecraft extends JavaPlugin {
     CombatSpecialization combat;
     ForgeStation forgeStation;
 
-
     SmithProgress smithProgress;
     PlayerSettings settings;
+    private DataBackups backups;
+    private boolean startupComplete;
 
     @Override
     public void onEnable() {
+        try {
+            backups = new DataBackups(getDataFolder().toPath());
+            var snapshot = backups.create("startup");
+            getLogger().info("Startup data backup: " + snapshot.getFileName());
+            validateSavedFiles();
+            startPlugin();
+        } catch (Exception e) {
+            getLogger().log(java.util.logging.Level.SEVERE, "EnhancedMinecraft startup failed. Existing data will not be overwritten; stopping the server to protect player progress.", e);
+            getServer().getPluginManager().disablePlugin(this);
+            getServer().shutdown();
+        }
+    }
+
+    private void validateSavedFiles() throws Exception {
+        for (String name : List.of("players.yml", "kingdoms.yml", "combat.yml", "hellraisers.yml", "smith-progress.yml", "config.yml")) {
+            File file = new File(getDataFolder(), name);
+            if (!file.exists()) continue;
+            YamlConfiguration yaml = new YamlConfiguration();
+            yaml.load(file);
+            String root = switch (name) {
+                case "players.yml", "combat.yml" -> "players";
+                case "kingdoms.yml" -> "kingdoms";
+                default -> null;
+            };
+            if (root != null && !yaml.isConfigurationSection(root)) throw new IOException("Missing or invalid " + root + " section in " + name);
+            if (name.equals("hellraisers.yml") && !yaml.isList("active")) throw new IOException("Missing or invalid active list in " + name);
+            if (name.equals("smith-progress.yml")) for (String key : List.of("first", "smeltFraction", "repairFraction", "repairCap", "items", "cap")) {
+                if (yaml.contains(key) && !yaml.isConfigurationSection(key)) throw new IOException("Invalid " + key + " section in " + name);
+            }
+        }
+    }
+
+    private void startPlugin() throws Exception {
         loadPlayerData();
         if (!dataLoadedSuccessfully) {
-            getLogger().severe("Player data could not be loaded. Disabling plugin!");
-            getServer().getPluginManager().disablePlugin(this);
-            return;
+            throw new IOException("Player data could not be loaded.");
         }
         settings = new PlayerSettings(this);
         smithProgress = new SmithProgress(this);
@@ -76,20 +108,14 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getPluginManager().registerEvents(horseRoads,this);
         progression = new ProgressionEffects(this);
         getServer().getScheduler().runTaskTimer(this, progression::tick, 1L, 1L);
-        try {
-            hellraiser = new Hellraiser(this, statManager);
-        } catch (Exception e) {
-            getLogger().severe("Could not load Hellraiser data: " + e.getMessage());
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
+        hellraiser = new Hellraiser(this, statManager);
         getServer().getPluginManager().registerEvents(hellraiser, this);
         getServer().getScheduler().runTaskTimer(this, hellraiser::tick, 1L, 20L);
         minerSkillTree = new MinerSkillTree(profiles, statManager);
         characterMenu = new CharacterMenu(this, statManager, minerSkillTree);
         blacksmith = new BlacksmithForge(this, statManager, characterMenu::open);
         getServer().getPluginManager().registerEvents(blacksmith, this);
-        try { combat = new CombatSpecialization(this); } catch (Exception ex) { getLogger().severe("Combat data load failed: " + ex.getMessage()); getServer().getPluginManager().disablePlugin(this); return; }
+        combat = new CombatSpecialization(this);
         getServer().getPluginManager().registerEvents(combat,this);
         getServer().getScheduler().runTaskTimer(this,combat::tick,1L,1L);
         forgeStation = new ForgeStation(this);
@@ -97,14 +123,8 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, blacksmith::tick, 1L, 1L);
         kingdomManager = new KingdomManager();
         kingdomStorage = new KingdomStorage(new File(getDataFolder(), "kingdoms.yml"));
-        try {
-            kingdomStorage.load(kingdomManager);
-            kingdomsLoaded = true;
-        } catch (Exception e) {
-            getLogger().severe("Could not load kingdoms: " + e.getMessage());
-            getServer().getPluginManager().disablePlugin(this);
-            return;
-        }
+        kingdomStorage.load(kingdomManager);
+        kingdomsLoaded = true;
         kingdomUpkeep = new KingdomUpkeep(this, kingdomManager);
         kingdomMenu = new KingdomMenu(this, kingdomManager);
         getServer().getScheduler().runTaskTimer(this, () -> kingdomUpkeep.tick(), 1200L, 1200L);
@@ -160,7 +180,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         getServer().getScheduler().runTaskTimer(this, survivalRules::tick, 20L, 20L);
         professionSelection = new ProfessionSelection(this);
         getServer().getPluginManager().registerEvents(professionSelection, this);
-        getServer().getPluginManager().registerEvents(new CropGrowthListener(kingdomManager), this);
+        getServer().getPluginManager().registerEvents(new CropGrowthListener(this, kingdomManager), this);
 
         getServer().getScheduler().runTaskTimer(this, () -> {
             statManager.pruneExpiredModifiers();
@@ -176,14 +196,40 @@ public final class EnhancedMinecraft extends JavaPlugin {
         );
 
         getServer().getScheduler().runTaskTimer(this, this::autosave, 600L, 600L);
+        getCommand("embackup").setExecutor((sender, command, label, args) -> {
+            if (!sender.hasPermission("enhancedminecraft.backup")) return true;
+            createBackup("manual", sender);
+            return true;
+        });
+        getServer().getScheduler().runTaskTimer(this, () -> createBackup("auto", null), 36000L, 36000L);
+        startupComplete = true;
         getLogger().info("\n\n---------------\nPlugin has started!\n---------------\n");
     }
 
-    private void autosave() {
-        if(smithProgress!=null) smithProgress.save();
-        if(dataLoadedSuccessfully) writePlayerData();
-        if(kingdomsLoaded) saveKingdoms();
-        if(combat!=null) combat.save();
+    private boolean autosave() {
+        boolean ok = smithProgress != null && smithProgress.save();
+        ok = writePlayerData() && ok;
+        ok = saveKingdoms() && ok;
+        ok = (combat != null && combat.save()) && ok;
+        return ok;
+    }
+
+    private void createBackup(String kind, CommandSender sender) {
+        try {
+            if (!startupComplete || !autosave() || !serverStatistics.sample()) throw new IOException("Data checkpoint failed; backup not created.");
+            var snapshot = backups.create(kind);
+            getLogger().info("Data backup created: " + snapshot.getFileName());
+            if (sender != null) sender.sendMessage("Backup created: " + snapshot.getFileName());
+            try {
+                backups.daily(snapshot);
+                backups.prune();
+            } catch (IOException e) {
+                getLogger().log(java.util.logging.Level.WARNING, "Backup saved, but daily copy or retention failed.", e);
+            }
+        } catch (Exception e) {
+            getLogger().log(java.util.logging.Level.SEVERE, "EnhancedMinecraft backup failed.", e);
+            if (sender != null) sender.sendMessage("Backup failed. Check the server console.");
+        }
     }
 
     double professionXpMultiplier(Player player) { return 1 + statManager.getBonus(player, Stat.XP_GAIN); }
@@ -471,12 +517,17 @@ public final class EnhancedMinecraft extends JavaPlugin {
     }
 
     void awardProfessionXP(Player player, PlayerProfile profile, int amount) {
-        if(amount<=0 || profile.level>=profile.maxLevel()) return;
+        awardProfessionXP(player,profile,amount,amount*100L);
+    }
+
+    void awardProfessionXP(Player player, PlayerProfile profile, int amount, long earnedHundredths) {
+        if(profile.level>=profile.maxLevel() || earnedHundredths<=0) return;
+        if(amount<=0) { progression.xpHundredths(player,profile.profession,earnedHundredths); return; }
         int oldLevel=profile.level, oldTokens=profile.skillToken;
         profile.addXP(amount);
         recordStat("professions.xp."+profile.profession.name(),amount);
         for(int level=oldLevel+1;level<=profile.level;level++)recordStat("professions.levelups."+profile.profession.name()+"_"+level,1);
-        progression.xp(player,profile.profession,amount);
+        progression.xpHundredths(player,profile.profession,earnedHundredths);
         if(profile.level>oldLevel) { progression.level(player,profile.profession,oldLevel,profile.level,profile.skillToken-oldTokens,false); savePlayerData(); }
     }
 
@@ -754,6 +805,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (!startupComplete) return;
         if(smithProgress!=null) smithProgress.save();
         if (combat != null) combat.shutdown();
         if (forgeStation != null) forgeStation.shutdown();
