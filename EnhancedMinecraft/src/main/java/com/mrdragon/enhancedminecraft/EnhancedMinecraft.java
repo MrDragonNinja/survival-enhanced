@@ -40,7 +40,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
     private ServerStatistics serverStatistics;
     private HorseRoads horseRoads;
     void recordStat(String key,long amount){if(serverStatistics!=null)serverStatistics.add(key,amount); }
-    private MinerAbilities minerAbilities;
+    MinerAbilities minerAbilities;
     private CaveExplorer caveExplorer;
     void toggleCaveLight(Player player) { if (caveExplorer != null) caveExplorer.toggle(player); }
     private KingdomMenu kingdomMenu;
@@ -85,13 +85,14 @@ public final class EnhancedMinecraft extends JavaPlugin {
             };
             if (root != null && !yaml.isConfigurationSection(root)) throw new IOException("Missing or invalid " + root + " section in " + name);
             if (name.equals("hellraisers.yml") && !yaml.isList("active")) throw new IOException("Missing or invalid active list in " + name);
-            if (name.equals("smith-progress.yml")) for (String key : List.of("first", "smeltFraction", "repairFraction", "repairCap", "items", "cap")) {
+            if (name.equals("smith-progress.yml")) for (String key : List.of("first", "smeltFraction", "repairFraction", "repairCap", "items", "cap", "repeat")) {
                 if (yaml.contains(key) && !yaml.isConfigurationSection(key)) throw new IOException("Invalid " + key + " section in " + name);
             }
         }
     }
 
     private void startPlugin() throws Exception {
+        Balance.configure(getConfig());
         loadPlayerData();
         if (!dataLoadedSuccessfully) {
             throw new IOException("Player data could not be loaded.");
@@ -248,7 +249,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
         }
 
         YamlConfiguration playerData = new YamlConfiguration();
-        playerData.set("professionXpCurve", 2);
+        playerData.set("professionXpCurve", 3);
         playerData.createSection("players");
 
         for (UUID playerID : profiles.keySet()) {
@@ -257,6 +258,7 @@ public final class EnhancedMinecraft extends JavaPlugin {
             playerData.set(path + "profession", profile.profession.name());
             playerData.set(path + "level", profile.level);
             playerData.set(path + "xp", profile.xp);
+            playerData.set(path + "requiredXp", profile.calculateRequiredXP());
             playerData.set(path + "farmerXpHundredths", profile.farmerXpHundredths);
             playerData.set(path + "skillToken", profile.skillToken);
             playerData.set(path + "minerTokenSchedule", 2);
@@ -430,12 +432,11 @@ public final class EnhancedMinecraft extends JavaPlugin {
             PlayerProfile savedProfile = new PlayerProfile(savedProfession, level);
             savedProfile.xp = xp;
             savedProfile.farmerXpHundredths = Math.max(0, Math.min(99, players.getInt(playerID + ".farmerXpHundredths")));
-            if (!playerData.contains("professionXpCurve")) savedProfile.convertLegacyXp();
-            else if(playerData.getInt("professionXpCurve") == 1) {
-                int oldStep = savedProfession == Profession.MINER ? 28 : savedProfession == Profession.BLACKSMITH ? 40 : 25;
-                savedProfile.xp = (int)((long)xp * savedProfile.calculateRequiredXP() / ((level+2)*oldStep));
-                if(savedProfession != Profession.MINER && savedProfession != Profession.BLACKSMITH) savedProfile.xp=xp;
-            }
+            int version = playerData.getInt("professionXpCurve", 0);
+            if (version < 0 || version > 3) throw new IllegalArgumentException("Unknown profession XP version");
+            int previous = version == 3 ? players.getInt(playerID + ".requiredXp")
+                    : Balance.previousRequirement(savedProfession, level, version);
+            Balance.restoreXp(savedProfile, previous);
             String tokenPath = playerID + ".skillToken";
             String skillsPath = playerID + ".skills";
             if (!players.contains(tokenPath) && !players.contains(skillsPath)) {

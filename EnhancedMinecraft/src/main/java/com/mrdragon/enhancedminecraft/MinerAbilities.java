@@ -18,6 +18,23 @@ public final class MinerAbilities implements Listener {
     private final EnhancedMinecraft plugin;
     private final Map<UUID, PlayerProfile> profiles;
     private final StatManager stats;
+    private Player excavator;
+    private Block excavationTarget;
+
+    boolean excavating(Player player, Block block) {
+        return player.equals(excavator) && block.equals(excavationTarget);
+    }
+
+    private boolean breakTerrain(Player player, Block block) {
+        excavator = player;
+        excavationTarget = block;
+        try {
+            return player.breakBlock(block);
+        } finally {
+            excavator = null;
+            excavationTarget = null;
+        }
+    }
     private NamespacedKey cooldownKey(String ability){return new NamespacedKey(plugin,"cooldown_"+ability);}
     private void setCooldown(Player p,String ability,long duration){p.getPersistentDataContainer().set(cooldownKey(ability),org.bukkit.persistence.PersistentDataType.LONG,System.currentTimeMillis()+duration);p.saveData();}
     private final Map<UUID, BlockDisplay> highlights = new HashMap<>();
@@ -132,7 +149,7 @@ public final class MinerAbilities implements Listener {
                 }
             }
         }
-        setCooldown(p,"eye",30000);
+        setCooldown(p,"eye",Balance.integer("miner.eye-cooldown-seconds") * 1000L);
         if (best == null) { p.sendMessage("No matching ore within 16 blocks."); return; }
         charge(p,plugin.getConfig().getDouble("miner.abilities.eye-food-cost",1.0));
         Block target = best;
@@ -168,7 +185,7 @@ public final class MinerAbilities implements Listener {
         List<Double> costs=plugin.getConfig().getDoubleList("miner.abilities.excavate-food-costs");
         double fullCost=costs.size()>=4?costs.get(Math.min(3,radius-1)):new double[]{2,3,5,8}[Math.min(3,radius-1)];
         double perBlock=fullCost/volume;
-        int cooldown = 30 - 2 * rank(p, MinerSkills.EXCAVATE_FASTER);
+        int cooldown = Balance.excavateSeconds(rank(p, MinerSkills.EXCAVATE_FASTER));
         setCooldown(p,"excavate",cooldown*1000L);
         List<Block> blocks = new ArrayList<>();
         World w = center.getWorld();
@@ -187,7 +204,7 @@ public final class MinerAbilities implements Listener {
                 for (int count = 0; count < 24 && index < blocks.size(); count++) {
                     Block b = blocks.get(index++);
                     if (p.getInventory().getItemInMainHand().getType() != tool) { charge(p,pendingCost); cancel(); return; }
-                    if (w.isChunkLoaded(b.getX() >> 4, b.getZ() >> 4) && eligible(b) && plugin.canBreakKingdomBlock(p, b) && (!PlayerListener.isOre(b.getType()) || b.isPreferredTool(p.getInventory().getItemInMainHand()))) { if(p.breakBlock(b)) pendingCost+=perBlock; }
+                    if (w.isChunkLoaded(b.getX() >> 4, b.getZ() >> 4) && eligible(b) && plugin.canBreakKingdomBlock(p, b) && (!PlayerListener.isOre(b.getType()) || b.isPreferredTool(p.getInventory().getItemInMainHand()))) { if(breakTerrain(p,b)) pendingCost+=perBlock; }
                 }
                 charge(p,pendingCost); pendingCost=0;
                 if (index >= blocks.size()) cancel();

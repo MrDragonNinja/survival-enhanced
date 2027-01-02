@@ -31,7 +31,7 @@ final class HelpCommand implements TabExecutor {
             new Entry("/recipes","View the custom Blacksmith Forge recipe."),
             new Entry("","Craft and place a Blacksmith Forge, then right-click it. Regular smithing tables are not forges."),
             new Entry("","Iron equipment unlocks cost one point each; advanced equipment and enchantments require skills."),
-            new Entry("","Earn XP by crafting eligible equipment and forging. Complete all three strikes to earn forge XP. Craftsmanship is scored from 0 to 6."),
+            new Entry("","Earn XP by crafting eligible equipment and forging. Complete all three strikes to earn forge XP. Repeatedly forging the same item type gives diminishing XP. Craftsmanship is scored from 0 to 6."),
             new Entry("","Material cost rises by 20% per chosen enchantment level and 10% per quality rank, rounded up. A poor result loses enchantment levels and durability."),
             new Entry("","Higher quality is not guaranteed by unlocking a skill. Single-level enchantments need at least 5/6; maximum multi-level enchantments need 6/6.")
         ));
@@ -40,31 +40,31 @@ final class HelpCommand implements TabExecutor {
             new Entry("/recipes","View workstation, specialty food and enchantment book recipes."),
             new Entry("","Gain XP by harvesting mature crops, breeding and killing adult farm animals, fishing, manually smoking food and preparing specialty foods."),
             new Entry("","Crops: adjacent harvesting, more yield and pies. Rancher: Looting books, faster animal growth and wagyu. Fisher: Lure and Luck of the Sea books and sushi."),
-            new Entry("","Stop the marker on green at the matching station. A successful dish earns 25 base XP without an effect or 50 with one. Failure gives six bone meal and no XP."),
+            new Entry("","Stop the marker on green at the matching station. A successful dish earns "+Balance.text("farmer.plain-dish")+" base XP without an effect or "+Balance.text("farmer.enhanced-dish")+" with one. Failure gives six bone meal and no XP."),
             new Entry("","Specialty food bypasses the ordinary food nerf. Traits and Academy modify Farmer XP, including fractional rewards.")
         ));
         PAGES.put("combat",List.of(
             new Entry("/class combat","Everyone has separate combat progression. Level cap: 5; 1 point per level."),
-            new Entry("","Kill hostile mobs for XP. Spawner mobs give 30%; passive animals give none. Unlocking a path locks the other two."),
+            new Entry("","Kill hostile mobs for XP. Spawner mobs give "+Balance.text("combat.spawner-percent")+"%; passive animals give none. Unlocking a path locks the other two."),
             new Entry("","The final ability requires the other four skills. Reset keeps 25% combat XP and has a 24-hour cooldown. Profession retirement does not affect combat."),
             new Entry("/help tank","Tank skills and ability controls."),new Entry("/help archer","Archer skills and ability controls."),new Entry("/help warrior","Warrior skills and ability controls.")
         ));
         PAGES.put("tank",List.of(
-            new Entry("Knockback Resistance","30% less knockback."),new Entry("Heavy Armor","One heart per armor piece; diamond slows you 5% per piece, iron 2.5%."),
-            new Entry("War Horn","Toggle the soulbound horn in the combat tree. Right-click it to grant yourself and kingdom members within 30 blocks Speed I for 15s and Resistance I for 10s. Cooldown: 45s."),
+            new Entry("Knockback Resistance",""+Balance.text("combat.knockback-resistance-percent")+"% less knockback."),new Entry("Heavy Armor","One heart per armor piece; diamond slows you 5% per piece, iron 2.5%."),
+            new Entry("War Horn","Toggle the soulbound horn in the combat tree. Right-click it to grant yourself and kingdom members within 30 blocks Speed I for "+Balance.text("combat.horn-speed-duration-seconds")+"s and Resistance I for "+Balance.text("combat.horn-resistance-duration-seconds")+"s. Cooldown: "+Balance.text("combat.war-horn-seconds")+"s."),
             new Entry("Crippling Strikes","Axe hits refresh Slowness II on mobs (10s), Slowness I on players (5s)."),
-            new Entry("Ground Pound","Sneak + right-click an axe or mace. Launch and knock back enemies within 8 blocks. Damage: 2 hearts to mobs, 1 to players before reductions. Cooldown: 20s.")
+            new Entry("Ground Pound","Sneak + right-click an axe or mace. Launch and knock back enemies within 8 blocks. Damage: 2 hearts to mobs, 1 to players before reductions. Cooldown: "+Balance.text("combat.ground-pound-seconds")+"s.")
         ));
         PAGES.put("archer",List.of(
-            new Entry("Quick Draw","33% shorter bow and crossbow charge time."),new Entry("Launch","Double-tap sneak to leap about 8 blocks up; Slow Falling ends on landing or after 5s. Cooldown: 15s."),
-            new Entry("Light Armor","Each equipped armor piece adds 5% speed and costs half a heart."),
-            new Entry("Targeted Damage","Left-click a bow to arm/disarm. Shoot to mark a target for 10s: +50% damage dealt to and received from that target. Cooldown: 30s."),
-            new Entry("Poison Volley","Sneak + left-click a bow or crossbow. The next shot fires five arrows in a 60-degree fan, with poison clouds on impact. Cooldown: 45s.")
+            new Entry("Quick Draw","33% shorter bow and crossbow charge time."),new Entry("Launch","Double-tap sneak to leap about 8 blocks up; Slow Falling ends on landing or after 5s. Cooldown: "+Balance.text("combat.launch-seconds")+"s."),
+            new Entry("Light Armor","Each equipped armor piece adds "+Balance.text("combat.light-speed-per-piece-percent")+"% speed and costs half a heart."),
+            new Entry("Targeted Damage","Left-click a bow to arm/disarm. Shoot to mark a target for 10s: +"+Balance.text("combat.targeted-damage-percent")+"% damage dealt to and received from that target. Cooldown: "+Balance.text("combat.mark-seconds")+"s."),
+            new Entry("Poison Volley","Sneak + left-click a bow or crossbow. The next shot fires five arrows in a 60-degree fan, with poison clouds on impact. Cooldown: "+Balance.text("combat.volley-seconds")+"s.")
         ));
         PAGES.put("warrior",List.of(
-            new Entry("Monster Slayer","50% more weapon damage against mobs."),new Entry("Safe Landing","24% less fall damage; additive with Feather Falling."),new Entry("Unarmored","33% less exhaustion when wearing no armor."),
+            new Entry("Monster Slayer",""+Balance.text("combat.monster-slayer-percent")+"% more weapon damage against mobs."),new Entry("Safe Landing","24% less fall damage; additive with Feather Falling."),new Entry("Unarmored",""+Balance.text("combat.unarmored-saving-percent")+"% less exhaustion when wearing no armor."),
             new Entry("Bleeding","Sword hits cause half a heart of damage per second for 5s on mobs or 2s on players. Refreshes rather than stacking."),
-            new Entry("Bloodlust","Sneak + right-click a sword. Heal one-third of actual melee damage dealt to hostile mobs or players for 10s. Cooldown: 45s.")
+            new Entry("Bloodlust","Sneak + right-click a sword. Heal one-third of actual melee damage dealt to hostile mobs or players for 10s. Cooldown: "+Balance.text("combat.bloodlust-seconds")+"s.")
         ));
         PAGES.put("recipes",List.of(new Entry("/recipes","Open the recipe catalog. Click an item to view its recipe."),new Entry("","Character Station opens the character menu; Blacksmith Forge opens forging. Pie Oven, Wagyu Grill and Sushi Station require their respective skills to cook."),new Entry("","Looting, Lure and Luck of the Sea books are made directly from their recipe pages with the required skill and ingredients.")));
         PAGES.put("kingdom",List.of(new Entry("/kingdom","Open kingdom management, treasury, upgrades, roles and member menus."),new Entry("/kingdom create","Found a kingdom."),new Entry("/kingdom invite <player>","Invite an online player."),new Entry("/kingdom accept","Accept a kingdom invitation."),new Entry("/kingdom rename <name>","Change the kingdom name."),new Entry("/kingdom tag <tag|clear>","Change or remove the 1-5 character tag."),new Entry("/kingdom role create <name>","Create a role."),new Entry("/kingdom role rename <old> | <new>","Rename a role."),new Entry("/kingdom leave","Leave your kingdom after confirmation."),new Entry("/kingdom disband","Open the disband confirmation (king only). Unpaid upkeep can prevent founding another kingdom for up to 48 hours."),new Entry("","Management requires the appropriate role or ownership.")));

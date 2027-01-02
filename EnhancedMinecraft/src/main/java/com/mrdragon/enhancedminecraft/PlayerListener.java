@@ -133,21 +133,27 @@ public class PlayerListener implements Listener {
             plugin.getServer().getScheduler().runTask(plugin, () -> naturalOreBreaks.remove(key));
         }
 
-        int earnedXP = switch (blockType) {
-            case DIAMOND_ORE, DEEPSLATE_DIAMOND_ORE -> 20;
-            case IRON_ORE, DEEPSLATE_IRON_ORE -> 10;
-            case COAL_ORE, DEEPSLATE_COAL_ORE, COPPER_ORE, DEEPSLATE_COPPER_ORE, NETHER_QUARTZ_ORE -> 5;
-            case GOLD_ORE, DEEPSLATE_GOLD_ORE, LAPIS_ORE, DEEPSLATE_LAPIS_ORE, REDSTONE_ORE, DEEPSLATE_REDSTONE_ORE, NETHER_GOLD_ORE -> 10;
-            case EMERALD_ORE, DEEPSLATE_EMERALD_ORE, ANCIENT_DEBRIS -> 20;
-            default -> 0;
-        };
-
-        if (earnedXP > 0 && profile != null && profile.profession == Profession.MINER && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems() && event.getBlock().isPreferredTool(player.getInventory().getItemInMainHand()) && profile.level < profile.maxLevel()) {
-            double adjusted = earnedXP * (1 + statManager.getBonus(player, Stat.XP_GAIN));
-            earnedXP = (int) Math.floor(adjusted);
+        if (isOre(blockType) && profile != null && profile.profession == Profession.MINER
+                && player.getGameMode() == GameMode.SURVIVAL && event.isDropItems()
+                && event.getBlock().isPreferredTool(player.getInventory().getItemInMainHand())
+                && profile.level < profile.maxLevel()) {
+            boolean excavated = ((EnhancedMinecraft)plugin).minerAbilities.excavating(player, event.getBlock());
+            double adjusted = oreXp(blockType, profile, event.getBlock().getY(), excavated)
+                    * (1 + statManager.getBonus(player, Stat.XP_GAIN));
+            int earnedXP = (int)Math.floor(adjusted);
             if (Math.random() < adjusted - earnedXP) earnedXP++;
             ((EnhancedMinecraft)plugin).awardProfessionXP(player,profile,earnedXP);
         }
+    }
+
+    static double oreXp(Material type, PlayerProfile profile, int y, boolean excavated) {
+        String key = type.name().replace("DEEPSLATE_", "").replace("_ORE", "")
+                .toLowerCase(java.util.Locale.ROOT).replace('_', '-');
+        double xp = Balance.get("miner.ore-xp." + key);
+        if (excavated) return xp * Balance.percent("miner.excavated-xp-percent");
+        if (y < 0 && profile.getSkillLevel(MinerSkills.CAVE_AGILITY.id) > 0)
+            xp *= 1 + Balance.percent("miner.cave-xp-percent");
+        return xp;
     }
 
     static int oreMultiplier(double twice, double triple, double quadruple) {

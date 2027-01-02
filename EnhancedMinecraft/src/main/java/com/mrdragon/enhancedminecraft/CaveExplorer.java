@@ -121,10 +121,10 @@ final class CaveExplorer implements Listener {
                 if (light == 0 || p.isDead() || p.getFoodLevel() < 6) { enabled.remove(id); removeLight(id); p.sendMessage("Guiding Light disabled."); }
                 else if (updateLight(p, light * 5)) {
                     int ticks = lightTicks.getOrDefault(id, 0) + 5;
-                    if (ticks >= 1200) {
+                    if (ticks >= (Balance.integer("miner.light-interval-seconds") * 20)) {
                         if (p.getSaturation() >= 1f) p.setSaturation(p.getSaturation() - 1f);
                         else { p.setSaturation(0); p.setFoodLevel(Math.max(0, p.getFoodLevel() - 1)); }
-                        ticks -= 1200;
+                        ticks -= (Balance.integer("miner.light-interval-seconds") * 20);
                     }
                     lightTicks.put(id, ticks);
                 }
@@ -133,12 +133,12 @@ final class CaveExplorer implements Listener {
             long now = System.currentTimeMillis();
             var health = p.getAttribute(Attribute.MAX_HEALTH);
             if (rank > 0 && !p.isDead() && health != null && p.getHealth() <= health.getValue() * 0.3 && !active(p) && p.getPersistentDataContainer().getOrDefault(cooldown, PersistentDataType.LONG, 0L) <= now) {
-                adrenaline.put(id, now + 15000);
-                p.getPersistentDataContainer().set(cooldown, PersistentDataType.LONG, now + 60000);
+                adrenaline.put(id, now + Balance.integer("miner.adrenaline-duration-seconds") * 1000L);
+                p.getPersistentDataContainer().set(cooldown, PersistentDataType.LONG, now + Balance.integer("miner.adrenaline-cooldown-seconds") * 1000L);
                 p.sendMessage("Adrenaline activated!");
             }
             int agility = rank(p, MinerSkills.CAVE_AGILITY);
-            double speed = (agility > 0 && underground(p) ? agility * 0.05 : 0) + (active(p) ? rank * 0.10 : 0);
+            double speed = (agility > 0 && underground(p) ? agility * MinerSkills.CAVE_AGILITY.bonusPerLevel : 0) + (active(p) ? rank * MinerSkills.ADRENALINE.bonusPerLevel : 0);
             if (speed > 0 && !p.isDead()) { speedApplied.add(id); stats.setTemporaryModifier(p, Stat.MOVEMENT_SPEED, "cave_explorer", speed, Duration.ofMillis(750)); }
             else if (speedApplied.remove(id)) stats.removeTemporaryModifier(p, Stat.MOVEMENT_SPEED, "cave_explorer");
             if (!active(p)) adrenaline.remove(id);
@@ -149,8 +149,8 @@ final class CaveExplorer implements Listener {
     public void damage(EntityDamageEvent event) {
         if (!(event.getEntity() instanceof Player p)) return;
         double multiplier = 1.0;
-        if (event.getCause() == EntityDamageEvent.DamageCause.FALL) multiplier *= 1 - 0.15 * rank(p, MinerSkills.SOFT_LANDING);
-        if (active(p)) multiplier *= 1 - 0.10 * rank(p, MinerSkills.SURVIVAL_INSTINCT);
+        if (event.getCause() == EntityDamageEvent.DamageCause.FALL) multiplier *= 1 - MinerSkills.SOFT_LANDING.bonusPerLevel * rank(p, MinerSkills.SOFT_LANDING);
+        if (active(p)) multiplier *= 1 - MinerSkills.SURVIVAL_INSTINCT.bonusPerLevel * rank(p, MinerSkills.SURVIVAL_INSTINCT);
         if (multiplier < 1) event.setDamage(event.getDamage() * multiplier);
     }
 
@@ -158,14 +158,14 @@ final class CaveExplorer implements Listener {
     public void air(EntityAirChangeEvent event) {
         if (!(event.getEntity() instanceof Player p) || event.getAmount() >= p.getRemainingAir() || p.getRemainingAir() <= 0) return;
         int rank = rank(p, MinerSkills.DEEP_BREATH);
-        if (rank > 0 && ThreadLocalRandom.current().nextDouble() < 1 - 1.0 / (1 + 0.25 * rank)) event.setCancelled(true);
+        if (rank > 0 && ThreadLocalRandom.current().nextDouble() < 1 - 1.0 / (1 + MinerSkills.DEEP_BREATH.bonusPerLevel * rank)) event.setCancelled(true);
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void exhaustion(EntityExhaustionEvent event) {
         if (!(event.getEntity() instanceof Player p) || !MOVEMENT.contains(event.getExhaustionReason().name())) return;
         if (active(p) && event.getExhaustionReason().name().equals("SPRINT")) event.setExhaustion(0);
-        else { int rank = rank(p, MinerSkills.CAVE_ENDURANCE); if (rank > 0 && underground(p)) event.setExhaustion(event.getExhaustion() * (1 - 0.10f * rank)); }
+        else { int rank = rank(p, MinerSkills.CAVE_ENDURANCE); if (rank > 0 && underground(p)) event.setExhaustion(event.getExhaustion() * (1 - (float)MinerSkills.CAVE_ENDURANCE.bonusPerLevel * rank)); }
     }
 
     void clear(Player p) {

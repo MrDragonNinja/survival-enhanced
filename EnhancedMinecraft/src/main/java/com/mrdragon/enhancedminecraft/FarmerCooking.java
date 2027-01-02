@@ -39,22 +39,22 @@ final class FarmerCooking implements Listener, CommandExecutor {
     }
     private final java.util.function.Consumer<Player> back;
     private static final long SLOT_NS = 500_000_000L;
-    private static final Skill START = new Skill("farmer_starter", "Farmer Starter", "15% slower hunger depletion", 1, 0, Material.BREAD);
-    private static final Skill SMOKER = new Skill("farmer_smoker", "Agricultural Expertise", "+25% Farmer XP from harvesting crops", 1, 2, Material.WHEAT, null, 0, START);
+    private static final Skill START = new Skill("farmer_starter", "Farmer Starter", "" + Balance.text("farmer.hunger-saving-percent") + "% slower hunger depletion", 1, 0, Material.BREAD);
+    private static final Skill SMOKER = new Skill("farmer_smoker", "Agricultural Expertise", "+" + Balance.text("farmer.path-xp-percent") + "% Farmer XP from harvesting crops", 1, 2, Material.WHEAT, null, 0, START);
     private static final Skill ADJ = new Skill("farmer_adjacent", "Adjacent Harvest", "Harvest mature crops within 1 / 2 / 3 blocks", 3, 1, Material.IRON_HOE, null, 0, SMOKER);
-    private static final Skill YIELD = new Skill("farmer_yield", "More Yield", "10% / 20% / 30% chance of double crop drops", 3, 1, Material.WHEAT, null, 0, ADJ);
+    private static final Skill YIELD = new Skill("farmer_yield", "More Yield", "Chance of double crop drops", 3, 1, Material.WHEAT, null, 0, ADJ);
     private static final Skill PIE = new Skill("farmer_pie", "Pie Making", "Unlock Pie Oven and specialty pies", 1, 2, Material.PUMPKIN_PIE, null, 0, YIELD);
     private static final Skill INVIS = new Skill("farmer_invisibility", "Invisibility Pie", "Invisibility I: 20 / 40 / 60 seconds", 3, 1, Material.POTION, null, 0, PIE);
     private static final Skill HASTE = new Skill("farmer_haste", "Haste Pie", "Haste I: 30 / 60 / 90 seconds", 3, 1, Material.GOLDEN_PICKAXE, null, 0, PIE);
     private static final Skill REGEN = new Skill("farmer_regeneration", "Regeneration Pie", "Regeneration I: 5 / 10 / 15 seconds", 3, 1, Material.APPLE, null, 0, PIE);
-    private static final Skill RANCH = new Skill("farmer_ranch_xp", "Rancher XP", "+25% Farmer XP from breeding and killing adult farm animals", 1, 2, Material.COOKED_BEEF, null, 0, START);
+    private static final Skill RANCH = new Skill("farmer_ranch_xp", "Rancher XP", "+" + Balance.text("farmer.path-xp-percent") + "% Farmer XP from breeding and killing adult farm animals", 1, 2, Material.COOKED_BEEF, null, 0, START);
     private static final Skill LOOTING = new Skill("farmer_looting", "Looting", "Craft Looting I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, RANCH);
     private static final Skill GROWTH = new Skill("farmer_animal_growth", "Animal Growth", "Reduce remaining growth time when feeding young animals", 3, 1, Material.WHEAT, null, 0, LOOTING);
     private static final Skill WAGYU = new Skill("farmer_wagyu", "Wagyu Making", "Unlock Wagyu Grill and wagyu", 1, 2, Material.COOKED_BEEF, null, 0, GROWTH);
     private static final Skill FIRE = new Skill("farmer_fire_resistance", "Fire Resistance Wagyu", "Fire Resistance I: 30 / 60 / 90 seconds", 3, 1, Material.FLINT, null, 0, WAGYU);
     private static final Skill SPEED = new Skill("farmer_swiftness", "Swiftness Wagyu", "Swiftness I: 20 / 40 / 60 seconds", 3, 1, Material.SUGAR, null, 0, WAGYU);
     private static final Skill STRENGTH = new Skill("farmer_strength", "Strength Wagyu", "Strength I: 10 / 20 / 30 seconds", 3, 1, Material.IRON_INGOT, null, 0, WAGYU);
-    private static final Skill FISH = new Skill("farmer_fish_xp", "Fisher XP", "+25% Farmer XP from fishing", 1, 2, Material.FISHING_ROD, null, 0, START);
+    private static final Skill FISH = new Skill("farmer_fish_xp", "Fisher XP", "+" + Balance.text("farmer.path-xp-percent") + "% Farmer XP from fishing", 1, 2, Material.FISHING_ROD, null, 0, START);
     private static final Skill LURE = new Skill("farmer_lure", "Lure", "Craft Lure I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, FISH);
     private static final Skill SEA = new Skill("farmer_luck_of_the_sea", "Luck of the Sea", "Craft Luck of the Sea I / II / III books", 3, 1, Material.ENCHANTED_BOOK, null, 0, LURE);
     private static final Skill SUSHI = new Skill("farmer_sushi", "Sushi Making", "Unlock Sushi Preparation Station and sushi", 1, 2, Material.COOKED_COD, null, 0, SEA);
@@ -161,7 +161,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
         PlayerProfile f=profile(m.player);if(f==null)return;m.inv.clear();
         for(int i:new int[]{9,11,12,14,15,17,18,20,21,23,24,26,27,29,30,32,33,35,36,38,39,41,42,44})m.inv.setItem(i,item(i%9<3?Material.GREEN_STAINED_GLASS_PANE:i%9<6?Material.ORANGE_STAINED_GLASS_PANE:Material.LIGHT_BLUE_STAINED_GLASS_PANE," "));
         for(int i:new int[]{46,47,48,50,51,52})m.inv.setItem(i,item(Material.LIME_STAINED_GLASS_PANE,"Farmer branch connection"));
-        m.inv.setItem(49,SkillTooltip.create(START,rank(m.player,START),f,"Use less hunger while performing actions.",r->"15% less hunger exhaustion",null,false));
+        m.inv.setItem(49,SkillTooltip.create(START,rank(m.player,START),f,"Use less hunger while performing actions.",r->Balance.text("farmer.hunger-saving-percent")+"% less hunger exhaustion",null,false));
         m.inv.setItem(45,item(Material.ARROW,"Back"));m.inv.setItem(53,item(Material.BOOK,"Recipes"));
         for(var e:TREE.entrySet()){
             Skill skill=e.getValue();int r=rank(m.player,skill);
@@ -184,14 +184,14 @@ final class FarmerCooking implements Listener, CommandExecutor {
     }
     private String farmerRank(Skill s,int r){
         if(s==ADJ)return r+" block radius";
-        if(s==YIELD)return (r*10)+"% double yield chance";
-        if(s==GROWTH)return (r*20)+"% less remaining growth time after feeding";
+        if(s==YIELD)return Balance.format(r*Balance.get("farmer.yield-per-rank-percent"))+"% double yield chance";
+        if(s==GROWTH)return Balance.format(r*Balance.get("farmer.growth-per-rank-percent"))+"% less remaining growth time after feeding";
         for(BookType b:BookType.values())if(s==b.skill)return b.label+" "+roman(r)+" books";
         for(Dish d:Dish.values()){
             if(s==d.unlock)return d.station+" and "+d.food+" unlocked";
             for(int i=0;i<3;i++)if(s==d.effects[i])return effectDetail(d,i+1,r);
         }
-        return "+25% XP";
+        return "+" + Balance.text("farmer.path-xp-percent") + "% XP";
     }
     private static String roman(int r){return switch(r){case 1->"I";case 2->"II";case 3->"III";default->Integer.toString(r);};}
     private static String effectDetail(Dish dish,int effect,int rank){return dish==Dish.SUSHI&&effect==3?(2*rank)+" extra hearts / 120s":dish.effectName(effect)+" I / "+dish.duration(effect,rank)+"s";}
@@ -230,7 +230,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
     private static final int[] EFFECT_SLOTS={10,12,14,16};
     private void ready(Menu m){frame(m);m.running=false;m.finished=false;Dish d=m.dish;
         m.inv.setItem(4,item(d.icon,d.food,"Choose no effect or a potion effect","Hunger: "+d.hunger+" / Saturation: "+d.saturation));
-        for(int i=0;i<4;i++){int r=i==0?1:rank(m.player,d.effects[i-1]);m.inv.setItem(EFFECT_SLOTS[i],item(r==0?Material.BARRIER:m.effect==i?Material.LIME_DYE:i==0?Material.PAPER:Material.POTION,d.effectName(i)+(m.effect==i?" (selected)":""),r==0?"Locked":i==0?"No potion effect":effectDetail(d,i,r),i==0?"25 XP":"Extra: "+ingredientText(d.extra(i))));}
+        for(int i=0;i<4;i++){int r=i==0?1:rank(m.player,d.effects[i-1]);m.inv.setItem(EFFECT_SLOTS[i],item(r==0?Material.BARRIER:m.effect==i?Material.LIME_DYE:i==0?Material.PAPER:Material.POTION,d.effectName(i)+(m.effect==i?" (selected)":""),r==0?"Locked":i==0?"No potion effect":effectDetail(d,i,r),(i==0?"":"Extra: "+ingredientText(d.extra(i))+" | ")+Balance.text(i==0?"farmer.plain-dish":"farmer.enhanced-dish")+" base XP"));}
         showIngredients(m,d.requirements(m.effect),new int[]{18,19,20,21,22,23,24,25,26});
         boolean enough=d.requirements(m.effect).entrySet().stream().allMatch(e->Arrays.stream(m.player.getInventory().getStorageContents()).filter(s->s!=null&&matches(s,e.getKey())).mapToInt(ItemStack::getAmount).sum()>=e.getValue());
         m.inv.setItem(31,item(enough?Material.LIME_WOOL:Material.RED_WOOL,"Start Cooking",enough?"Ingredients ready":"Missing ingredients","Consumes ingredients when clicked"));m.inv.setItem(35,item(Material.BOOK,"View recipe"));
@@ -249,7 +249,7 @@ final class FarmerCooking implements Listener, CommandExecutor {
     private void craftBook(Player p,BookType b,int r){if(rank(p,b.skill)<r){p.sendMessage("Unlock "+b.label+" "+roman(r)+" first.");return;}if(pay(p,b.ingredients(r)))give(p,bookItem(b,r));}
     private void start(Menu m){if(!available(m)||active.containsKey(m.player.getUniqueId()))return;Dish d=m.dish;int r=m.effect==0?0:rank(m.player,d.effects[m.effect-1]);if(m.effect>0&&r==0){ready(m);return;}Map<Material,Integer> requirements=d.requirements(m.effect);if(!pay(m.player,requirements))return;int buckets=requirements.getOrDefault(Material.MILK_BUCKET,0)+requirements.getOrDefault(Material.WATER_BUCKET,0);if(buckets>0)give(m.player,new ItemStack(Material.BUCKET,buckets));m.seconds=d.duration(m.effect,r);m.amplifier=d.amplifier(m.effect,r);m.target=ThreadLocalRandom.current().nextInt(13,17);m.running=true;m.start=System.nanoTime();m.inv.clear();for(int i=0;i<9;i++)m.inv.setItem(i,item(Material.BLACK_STAINED_GLASS_PANE," "));m.inv.setItem(4,item(d.icon,"Preparing "+d.food,"Stop when the marker reaches green"));m.inv.setItem(31,item(Material.LIME_WOOL,"Finish Cooking"));active.put(m.player.getUniqueId(),m);drawTrack(m,0);}
     private void drawTrack(Menu m,int marker){m.marker=marker;for(int i=0;i<18;i++)m.inv.setItem(i+9, item(i==marker?(i==m.target?Material.LIME_WOOL:Material.WHITE_WOOL):i==m.target?Material.LIME_STAINED_GLASS_PANE:i<marker?Material.ORANGE_STAINED_GLASS_PANE:Material.GRAY_STAINED_GLASS_PANE,i==marker?"Current position":i==m.target?"Perfect timing":" "));}
-    private void finish(Menu m,boolean success,String detail){if(!active.remove(m.player.getUniqueId(),m))return;m.running=false;m.finished=true;give(m.player,success?cooked(m.dish,m.effect,m.seconds,m.amplifier):new ItemStack(Material.BONE_MEAL,6));if(success)xp(m.player,m.effect==0?25:50,null);m.player.sendMessage(detail+(success?" - "+m.dish.food+" received.":" - received 6 bone meal."));m.inv.clear();m.inv.setItem(13,item(success?Material.LIME_WOOL:Material.RED_WOOL,detail));m.inv.setItem(31,item(Material.ARROW,"Cook another portion"));}
+    private void finish(Menu m,boolean success,String detail){if(!active.remove(m.player.getUniqueId(),m))return;m.running=false;m.finished=true;give(m.player,success?cooked(m.dish,m.effect,m.seconds,m.amplifier):new ItemStack(Material.BONE_MEAL,6));if(success)xp(m.player,Balance.get(m.effect==0?"farmer.plain-dish":"farmer.enhanced-dish"),null);m.player.sendMessage(detail+(success?" - "+m.dish.food+" received.":" - received 6 bone meal."));m.inv.clear();m.inv.setItem(13,item(success?Material.LIME_WOOL:Material.RED_WOOL,detail));m.inv.setItem(31,item(Material.ARROW,"Cook another portion"));}
     void tick(){long now=System.nanoTime();for(Menu m:List.copyOf(active.values())){if(!available(m)){finish(m,false,"Cooking interrupted");continue;}int marker=(int)((now-m.start)/SLOT_NS);if(marker>=18)finish(m,false,"Overcooked");else if(marker!=m.marker)drawTrack(m,marker);}}
     void shutdown(){for(Menu m:List.copyOf(active.values()))finish(m,false,"Cooking interrupted");for(Dish d:Dish.values())Bukkit.removeRecipe(recipeKey(d));Bukkit.removeRecipe(stationRecipeKey);decor.shutdown();}
     @EventHandler public void click(InventoryClickEvent e){
@@ -290,15 +290,45 @@ final class FarmerCooking implements Listener, CommandExecutor {
         Player p=e.getPlayer();int r=rank(p,GROWTH);if(r==0||p.getGameMode()!=GameMode.SURVIVAL)return;
         ItemStack held=e.getHand()==EquipmentSlot.HAND?p.getInventory().getItemInMainHand():p.getInventory().getItemInOffHand();
         if(held==null||!a.isBreedItem(held)||!feeding.add(a.getUniqueId()))return;
-        int before=a.getAge();Bukkit.getScheduler().runTask(plugin,()->{feeding.remove(a.getUniqueId());if(a.isValid()&&!a.isAdult()&&a.getAge()>before+2)a.setAge((int)Math.ceil(a.getAge()*(1-r*.2)));});
+        int before=a.getAge();Bukkit.getScheduler().runTask(plugin,()->{feeding.remove(a.getUniqueId());if(a.isValid()&&!a.isAdult()&&a.getAge()>before+2)a.setAge((int)Math.ceil(a.getAge()*(1-r*Balance.percent("farmer.growth-per-rank-percent"))));});
     }
     private boolean mature(Block b){return CROPS.contains(b.getType())&&b.getBlockData() instanceof Ageable a&&a.getAge()==a.getMaximumAge();}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void harvest(BlockBreakEvent e){Player p=e.getPlayer();PlayerProfile f=profile(p);if(f==null||p.getGameMode()!=GameMode.SURVIVAL||!e.isDropItems())return;
-        if(!mature(e.getBlock())){double value=switch(e.getBlock().getType()){case PUMPKIN,MELON->1;case SUGAR_CANE->.5;case BAMBOO,KELP,KELP_PLANT->.25;case SWEET_BERRY_BUSH->e.getBlock().getBlockData() instanceof Ageable a && a.getAge()==a.getMaximumAge()?.5:0;default->0;};if(value>0&&!plugin.placedBlocks.farmPlaced(e.getBlock()))xp(p,value,SMOKER);return;}xp(p,e.getBlock().getType()==Material.NETHER_WART?2:1,SMOKER);int radius=rank(p,ADJ);if(radius==0||!harvesting.add(p.getUniqueId()))return;Block origin=e.getBlock();try{for(int x=-radius;x<=radius;x++)for(int z=-radius;z<=radius;z++){if(x==0&&z==0)continue;Block b=origin.getRelative(x,0,z);if(mature(b)&&plugin.canBreakKingdomBlock(p,b))p.breakBlock(b);}}finally{harvesting.remove(p.getUniqueId());}}
-    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void cropDrops(BlockDropItemEvent e){if(!CROPS.contains(e.getBlockState().getType())||!(e.getBlockState().getBlockData() instanceof Ageable a)||a.getAge()!=a.getMaximumAge()||e.getPlayer().getGameMode()!=GameMode.SURVIVAL)return;int r=rank(e.getPlayer(),YIELD);if(r==0||ThreadLocalRandom.current().nextDouble()>=r*.1)return;for(Item entity:e.getItems()){ItemStack stack=entity.getItemStack();int total=stack.getAmount()*2;stack.setAmount(Math.min(total,stack.getMaxStackSize()));entity.setItemStack(stack);if(total>stack.getAmount()){ItemStack extra=stack.clone();extra.setAmount(total-stack.getAmount());entity.getWorld().dropItemNaturally(entity.getLocation(),extra);}}}
+        Block origin = e.getBlock();
+        if (!mature(origin)) {
+            String key = switch (origin.getType()) {
+                case PUMPKIN -> "pumpkin";
+                case MELON -> "melon";
+                case SUGAR_CANE -> "sugar-cane";
+                case BAMBOO -> "bamboo";
+                case KELP, KELP_PLANT -> "kelp";
+                case SWEET_BERRY_BUSH -> origin.getBlockData() instanceof Ageable age
+                        && age.getAge()==age.getMaximumAge() ? "berries" : null;
+                default -> null;
+            };
+            if (key != null && !plugin.placedBlocks.farmPlaced(origin)) xp(p, Balance.get("farmer." + key), SMOKER);
+            return;
+        }
+        String crop = origin.getType().name().toLowerCase(Locale.ROOT).replace('_','-');
+        xp(p, Balance.get("farmer." + crop), SMOKER);
+        int radius = rank(p, ADJ);
+        if (radius == 0 || !harvesting.add(p.getUniqueId())) return;
+        try {
+            for (int x = -radius; x <= radius; x++) {
+                for (int z = -radius; z <= radius; z++) {
+                    if (x == 0 && z == 0) continue;
+                    Block next = origin.getRelative(x,0,z);
+                    if (mature(next) && plugin.canBreakKingdomBlock(p,next)) p.breakBlock(next);
+                }
+            }
+        } finally {
+            harvesting.remove(p.getUniqueId());
+        }
+    }
+    @EventHandler(priority=EventPriority.HIGHEST,ignoreCancelled=true) public void cropDrops(BlockDropItemEvent e){if(!CROPS.contains(e.getBlockState().getType())||!(e.getBlockState().getBlockData() instanceof Ageable a)||a.getAge()!=a.getMaximumAge()||e.getPlayer().getGameMode()!=GameMode.SURVIVAL)return;int r=rank(e.getPlayer(),YIELD);if(r==0||ThreadLocalRandom.current().nextDouble()>=r*Balance.percent("farmer.yield-per-rank-percent"))return;for(Item entity:e.getItems()){ItemStack stack=entity.getItemStack();int total=stack.getAmount()*2;stack.setAmount(Math.min(total,stack.getMaxStackSize()));entity.setItemStack(stack);if(total>stack.getAmount()){ItemStack extra=stack.clone();extra.setAmount(total-stack.getAmount());entity.getWorld().dropItemNaturally(entity.getLocation(),extra);}}}
     private void xp(Player p,double base,Skill bonus){
         PlayerProfile f=profile(p);if(f==null||p.getGameMode()!=GameMode.SURVIVAL||f.level>=f.maxLevel())return;
-        int earned=(int)Math.round(base*(bonus!=null&&rank(p,bonus)>0?125:100)*plugin.professionXpMultiplier(p));
+        int earned=(int)Math.round(base*(bonus!=null&&rank(p,bonus)>0?100+Balance.get("farmer.path-xp-percent"):100)*plugin.professionXpMultiplier(p));
         int units=earned+f.farmerXpHundredths;
         f.farmerXpHundredths=units%100;
         plugin.awardProfessionXP(p,f,units/100,earned);
@@ -333,17 +363,17 @@ final class FarmerCooking implements Listener, CommandExecutor {
         if(known==null)return;
         if(known.material()!=e.getSource().getType()||known.count()!=count(input(e.getBlock()))){smokeInputs.remove(l);return;}
         if(known.count()<=1)smokeInputs.remove(l);else smokeInputs.put(l,new SmokeInput(known.owner(),known.material(),known.count()-1));
-        Player p=Bukkit.getPlayer(known.owner());if(p!=null)xp(p,.5,null);
+        Player p=Bukkit.getPlayer(known.owner());if(p!=null)xp(p,Balance.get("farmer.smoker"),null);
     }
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void smokerBreak(BlockBreakEvent e){if(e.getBlock().getType()==Material.SMOKER){smokeInputs.remove(e.getBlock().getLocation());pendingSmokeInputs.remove(e.getBlock().getLocation());}}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void smokerExplode(EntityExplodeEvent e){for(Block b:e.blockList()){smokeInputs.remove(b.getLocation());pendingSmokeInputs.remove(b.getLocation());}}
     @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void smokerExplode(BlockExplodeEvent e){for(Block b:e.blockList()){smokeInputs.remove(b.getLocation());pendingSmokeInputs.remove(b.getLocation());}}
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void berries(PlayerHarvestBlockEvent e){if(e.getHarvestedBlock().getType()==Material.SWEET_BERRY_BUSH)xp(e.getPlayer(),.5,SMOKER);}
-    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void breed(EntityBreedEvent e){if(e.getBreeder() instanceof Player p&&farmAnimal(e.getEntity()))xp(p,5,RANCH);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void berries(PlayerHarvestBlockEvent e){if(e.getHarvestedBlock().getType()==Material.SWEET_BERRY_BUSH)xp(e.getPlayer(),Balance.get("farmer.berries"),SMOKER);}
+    @EventHandler(priority=EventPriority.MONITOR,ignoreCancelled=true) public void breed(EntityBreedEvent e){if(e.getBreeder() instanceof Player p&&farmAnimal(e.getEntity()))xp(p,Balance.get("farmer.breed"),RANCH);}
     private boolean farmAnimal(LivingEntity e){return switch(e.getType().name()){case "COW","MOOSHROOM","PIG","SHEEP","CHICKEN","RABBIT","GOAT","HORSE","DONKEY","MULE","LLAMA","CAMEL"->true;default->false;};}
-    @EventHandler(ignoreCancelled=true) public void animal(EntityDeathEvent e){if(e.getEntity() instanceof Animals a&&a.isAdult()&&farmAnimal(a)&&a.getKiller()!=null)xp(a.getKiller(),3,RANCH);}
-    @EventHandler(ignoreCancelled=true) public void fish(PlayerFishEvent e){if(e.getState()==PlayerFishEvent.State.CAUGHT_FISH&&e.getCaught() instanceof Item i){double value=switch(i.getItemStack().getType()){case COD,SALMON,TROPICAL_FISH,PUFFERFISH->6;case BOW,FISHING_ROD,ENCHANTED_BOOK,NAME_TAG,NAUTILUS_SHELL,SADDLE->12;default->2;};xp(e.getPlayer(),value,FISH);}}
-    @EventHandler(ignoreCancelled=true) public void hunger(EntityExhaustionEvent e){if(e.getEntity() instanceof Player p&&rank(p,START)>0)e.setExhaustion(e.getExhaustion()*.85f);}
+    @EventHandler(ignoreCancelled=true) public void animal(EntityDeathEvent e){if(e.getEntity() instanceof Animals a&&a.isAdult()&&farmAnimal(a)&&a.getKiller()!=null)xp(a.getKiller(),Balance.get("farmer.adult-kill"),RANCH);}
+    @EventHandler(ignoreCancelled=true) public void fish(PlayerFishEvent e){if(e.getState()==PlayerFishEvent.State.CAUGHT_FISH&&e.getCaught() instanceof Item i){double value=switch(i.getItemStack().getType()){case COD,SALMON,TROPICAL_FISH,PUFFERFISH->Balance.get("farmer.fish");case BOW,FISHING_ROD,ENCHANTED_BOOK,NAME_TAG,NAUTILUS_SHELL,SADDLE->Balance.get("farmer.treasure");default->Balance.get("farmer.junk");};xp(e.getPlayer(),value,FISH);}}
+    @EventHandler(ignoreCancelled=true) public void hunger(EntityExhaustionEvent e){if(e.getEntity() instanceof Player p&&rank(p,START)>0)e.setExhaustion(e.getExhaustion()*(float)(1-Balance.percent("farmer.hunger-saving-percent")));}
     @EventHandler(ignoreCancelled=true) public void beeEnter(EntityEnterBlockEvent e){if(station(e.getBlock()))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void stationPiston(BlockPistonExtendEvent e){if(e.getBlocks().stream().anyMatch(b->station(b)||oven(b)))e.setCancelled(true);}
     @EventHandler(ignoreCancelled=true) public void stationRetract(BlockPistonRetractEvent e){if(e.getBlocks().stream().anyMatch(b->station(b)||oven(b)))e.setCancelled(true);}

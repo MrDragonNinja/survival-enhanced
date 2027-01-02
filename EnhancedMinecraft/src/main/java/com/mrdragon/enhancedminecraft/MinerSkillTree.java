@@ -103,13 +103,13 @@ public class MinerSkillTree implements Listener {
     }
 
     private String rankDetails(Skill skill, int rank) {
-        String amount = java.text.DecimalFormat.getInstance(java.util.Locale.ROOT).format(rank * skill.bonusPerLevel * 100);
+        String amount = Balance.format(rank * skill.bonusPerLevel * 100);
         String percent = amount + "%";
         if (skill == MinerSkills.GUIDING_LIGHT) return "Light level " + rank * 5;
         if (skill == MinerSkills.EXCAVATE_LARGER) return (3 + 2 * rank) + " blocks per side";
-        if (skill == MinerSkills.EXCAVATE_FASTER) return (30 - 2 * rank) + "-second cooldown";
-        if (skill == MinerSkills.EXCAVATE) return "3×3×3 area / 30s cooldown";
-        if (skill == MinerSkills.EYE_FOR_ORE) return "16 blocks / 30s cooldown";
+        if (skill == MinerSkills.EXCAVATE_FASTER) return Balance.excavateSeconds(rank) + "-second cooldown";
+        if (skill == MinerSkills.EXCAVATE) return "3×3×3 area / " + Balance.excavateSeconds(0) + "s cooldown";
+        if (skill == MinerSkills.EYE_FOR_ORE) return "16 blocks / " + Balance.text("miner.eye-cooldown-seconds") + "s cooldown";
         if (skill == MinerSkills.BETTER_ORE) return "+" + percent + " added drop chance";
         if (oreBonus(skill)) {
             int extra = skill == MinerSkills.TRIPLE_ORE ? 2 : skill == MinerSkills.QUADRUPLE_ORE ? 3 : 1;

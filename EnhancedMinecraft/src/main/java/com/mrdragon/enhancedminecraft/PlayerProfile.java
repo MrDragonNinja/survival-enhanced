@@ -74,24 +74,8 @@ public class PlayerProfile {
         return level >= maxLevel() ? 0 : xpToNextLevel(level);
     }
 
-    private int xpStep() {
-        return switch (profession) {
-            case MINER -> 100;
-            case FARMER -> 25;
-            case BLACKSMITH -> 111;
-            case WARRIOR -> 50;
-        };
-    }
-
-    void convertLegacyXp() {
-        long hundredths = ((long) xp * 100 + farmerXpHundredths) * xpStep() / 50;
-        xp = (int) (hundredths / 100);
-        farmerXpHundredths = profession == Profession.FARMER ? (int) (hundredths % 100) : 0;
-    }
-
     private int xpToNextLevel(int level) {
-        if (profession == Profession.BLACKSMITH) return (int)Math.round(15000.0 * (level+1)*(level+4)/270) - (int)Math.round(15000.0 * level*(level+3)/270);
-        return (level + 2) * xpStep();
+        return Balance.required(profession, level);
     }
 
     record SkillReset(int totalXp, int keptXp, int level, int xp, int tokens) {}
